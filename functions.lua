@@ -12881,7 +12881,7 @@ end
 
 
 function RS5k_Calculate_Sample_Playing_Time_At_Pitch(tr, fx_idx, spl_length, pitch)
--- spl_length stems from Calculate_RS5k_Sample_Length(), length in sec
+-- spl_length stems from RS5k_Calculate_Sample_Length(), length in sec
 -- if invalid, the function relies on RS5k_Calculate_Sample_Length()
 -- to get it;
 -- fx_idx is RS5k index in track FX chain;
@@ -12889,7 +12889,7 @@ function RS5k_Calculate_Sample_Playing_Time_At_Pitch(tr, fx_idx, spl_length, pit
 -- fall within range defined by RS5k 'Note start/end:' settings;
 -- the function only makes sense when 'Obey note-offs' option is disabled in RS5k
 
-local spl_length = spl_length or Calculate_RS5k_Sample_Length and Calculate_RS5k_Sample_Length(tr, fx_idx)
+local spl_length = spl_length or RS5k_Calculate_Sample_Length and RS5k_Calculate_Sample_Length(tr, fx_idx)
 
 	if not spl_length then return end
 
@@ -12974,7 +12974,7 @@ FX_GetNamedConfigParm = tr and r.TrackFX_GetNamedConfigParm or take and r.TakeFX
 local input_fx = tr and input_fx -- validate so it's only valid if object is track
 
 	if tonumber(r.GetAppVersion():match('[%d%.]+')) >= 7.06 then
-	local ret, sel_idx = FX_GetNamedConfigParm(obj, input_fx and 0x1000000 or 0, 'chain_sel')
+	local ret, sel_idx = FX_GetNamedConfigParm(obj, input_fx and 0x1000000 or 0, 'chain_sel') -- sel_idx is empty string if chain is empty
 	return sel_idx
 	else
 	-- as an alternative to chunk, selected fx can be determined by opening FX chain with actions
@@ -13010,7 +13010,7 @@ or {r.TrackFX_GetNamedConfigParm, input_fx and r.TrackFX_GetRecCount or r.TrackF
 local idx
 	if tonumber(r.GetAppVersion():match('[%d%.]+')) >= 7.06 then
 	local ret
-	ret, idx = GetParm(obj, input_fx and 0x1000000 or 0, 'chain_sel')
+	ret, idx = GetParm(obj, input_fx and 0x1000000 or 0, 'chain_sel') -- idx is empty string if chain is empty	
 	else
 	local ret, chunk = GetObjChunk(obj)
 		if ret == 'err_mess' then return end
@@ -13020,9 +13020,11 @@ local idx
 	end
 idx = tonumber(idx)
 -- due to the bug mentioned above, when value is -1 it must be validated by getting fx count
--- because it's only accurate when there're no fx in the chain;
--- when the chain is empty this value returns false
-return idx > -1 and idx or CountFX(obj) > 0 and 0
+-- because it's only accurate when there're no fx in the chain,
+-- if selected fx cannot be determined due to the bug, 
+-- the index of the first is returned;
+-- when the chain is empty the function returns false
+return idx and idx > -1 and idx or CountFX(obj) > 0 and 0
 end
 
 
@@ -15962,7 +15964,7 @@ end
 function Add_Image_To_Remove_From_Item(item, f_path, mode)
 -- when f_path is invalid the image, if any, is removed
 -- mode is 1 - Center/tile image, 3 - Stretch image/text
--- or 5 - Full height image; not used here, defaults to 1
+-- or 5 - Full height image; defaults to 1 if false
 -- relies on GetObjChunk() and SetObjChunk()
 -- when image is added text notes are unavailable
 -- which is REAPER's behavior even if image is added manually
@@ -15983,7 +15985,7 @@ chunk = chunk:gsub(src_patt, repl_patt, 1)
 	src_patt = not IMGRESOURCEFLAGS and 'RESOURCEFN ".-"' or 'IMGRESOURCEFLAGS %d+'
 	-- to be able to change image display mode, word wrap bit must be set separately
 	local word_wrap = IMGRESOURCEFLAGS and IMGRESOURCEFLAGS+0&8 == 8 -- &8 is Word wrap
-	local bitfield = word_wrap and 1|8 or 1 -- &1 Center/Tile image
+	local bitfield = word_wrap and mode and mode|8 or 1 -- &1 Center/Tile image
 	repl_patt = (not IMGRESOURCEFLAGS and '%0\n' or '')..'IMGRESOURCEFLAGS '..bitfield
 	chunk = chunk:gsub(src_patt, repl_patt, 1)
 	end
@@ -16844,7 +16846,7 @@ end
 
 function Delete_Take_Src_File(take)
 -- only makes sense if one source has to be replaced by another
-ACT(40440) -- Item: Set selected media temporarily offline // if source file is removed before take is removed
+r.Main_OnCommand(40440, 0) -- Item: Set selected media temporarily offline // if source file is removed before take is removed
 -- Thanks to cfillion and MPL
 -- https://forum.cockos.com/showthread.php?t=211250
 -- https://forum.cockos.com/showthread.php?p=1889202
@@ -16854,7 +16856,7 @@ local file_name = r.GetMediaSourceFileName(src, '')
 os.remove(r.GetPeakFileName(file_name, '')) -- delete peaks file //  using function in case peak files are set to be stored in a separate directory // deleting before the original file because for non-existing files the GetPeakFileName() function returns alternative path specified in Preferences -> Paths -> Store all peak caches... even if not ticked and where the peak file may not exist, so it'll be left behind at its original path
 os.remove(file)
 r.PCM_Source_Destroy(src)
-ACT(40439) -- Item: Set selected media online // if source file is removed before take is removed
+r.Main_OnCommand(40439, 0) -- Item: Set selected media online // if source file is removed before take is removed
 end
 
 
@@ -16964,7 +16966,7 @@ src = (sect or rev) and r.GetMediaSourceParent(src) or src
 -- src = r.GetMediaSourceParent(src) or src -- won't return accurate pointer for reversed source and source section, that is those which have either 'Section' or 'Reverse' checkboxes checked in the 'Item properties' window, hence next line
 -----------------
 local file = r.GetMediaSourceFileName(src, '')
-local src = r.PCM_Source_CreateFromFile(file) -- must be re-created because source length within take depends of section properties if enabled and is likely to be inaccurate
+local src = r.PCM_Source_CreateFromFile(file) -- must be re-created because source length within take depends on section properties if enabled and is likely to be inaccurate
 local sect, startoffs, src_len, rev = r.PCM_Source_GetSectionInfo(src) -- re-get data from the mint source
 --[[ OR
 local src_len, lengthIsQN = r.GetMediaSourceLength(src) -- (If the media source is beat-based, the length will be in quarter notes, otherwise it will be in seconds); ONLY RETURNS FULL SOURCE LENGTH when section isn't enabled otherwse it's equal to section length, basically does what PCM_Source_GetSectionInfo() does
@@ -16974,6 +16976,7 @@ local src_len = lengthIsQN and src_len*QN_per_sec or src_len
 r.PCM_Source_Destroy(src)
 return src_len
 end
+
 
 
 function Is_Take_Source_Trimmed(take)
@@ -18576,7 +18579,7 @@ end
 
 
 
-function int_col2hex(int, zero_pref)
+function int_col_2_hex(int, zero_pref)
 local hex = string.format('%x', int)
 return (zero_pref and '0x' or '#')..hex
 end
@@ -26455,17 +26458,72 @@ end
 
 
 
-function semitones_to_playrate(cur_rate, st)
--- st is interval in semitones, can be either negative
--- to shift pitch down or positive to shift pitch up;
+function semitones_to_playrate(cur_rate, st) 
+-- OR semitones_to_playrate(cur_rate, cur_pitch, target_pitch)
+
+-- https://forum.cockos.com/showthread.php?t=312142;
+-- meant to effect take stretching or shrinking 
+-- in response to pitch change;
+-- 'Preserve pitch when changing rate' option must be
+-- unchecked for the target take in item properties dialogue;
+-- st is interval in semitones relative to current pitch, 
+-- can be either negative to shift pitch down or positive to shift pitch up;
 -- the function calculates the rate which corresponds
 -- to the interval in semitones relative to rate 1
--- which itself corresponds to the root note of the media source,
+-- which itself corresponds to the current root note 
+-- of the media, whatever it is, i.e. 'Pitch adjust'
+-- setting in item properties dialogue,
 -- it doesn't calculate the absolute pitch
-local exp = math.abs(st)/12
-local ratio = st > 0 and 2 or st < 0 and 0.5
-local rate_at_pitch = cur_rate*(ratio^exp)
-return rate_at_pitch
+local exp = math.abs(st)/12 -- OR math.abs(target_pitch-cur_pitch)/12
+local ratio = st > 0 and 2 or st < 0 and 0.5 or 0
+local rate_after_pitch_shift = cur_rate*(ratio^exp)
+return rate_after_pitch_shift
+end
+
+
+
+function pitch_shift_2_sample_length(cur_len, cur_pitch, target_pitch)
+-- cur_len is current sample length in sec;
+-- cur_pitch is integer, pitch in the range 1-127;
+-- target_pitch, is integer, pitch in the range 1-127
+local semitone_shift = target_pitch - cur_pitch
+local pitch_shift = semitone_shift/12 -- amount of pitch shift in octaves; pitch shift by 1 octave doubles or halves the speed/duration depending on direction
+-- when pitch shift is negative, duration increases otherwise decreases by a factor of 2 per octave
+-- negative exponent (sample pitched down) increases the product, i.e. longer playing time,
+-- positive - dicreases, i.e. shorter playing time
+local new_duration = cur_len * 1/2^pitch_shift -- OR 0.5^pitch_shift OR 1/(2^pitch_shift)
+-- OR
+-- local new_duration = spl_length / 2^pitch_shift
+return new_duration
+end
+
+
+
+function tempo_2_pitch(cur_pitch, cur_tempo, target_tempo)
+-- cur_pitch is integer, 0 is the original audio source pitch, 
+-- or another value in semitones if pitch shifted;
+-- cur_tempo is tempo in BPM at current pitch, whatever the pitch is;
+-- returns pitch at target_tempo;
+-- https://diamondaudiocity.com/BPM-Pitch-Calculator.html
+local scale = target_tempo/cur_tempo
+return cur_pitch+12*(math.log(scale)/math.log(2)) -- log of the scale to the base 2
+end
+
+
+
+function pitch_2_tempo(cur_tempo, cur_pitch, target_pitch)
+-- cur_tempo is tempo in in BPM;
+-- cur_pitch is pitch at current tempo in semitones;
+-- target_pitch is target pitch in semitones;
+-- returns tempo at the target_pitch;
+-- https://nanobii.com/p2t/
+local diff = target_pitch-cur_pitch
+return cur_tempo*2^(diff/12)
+end
+
+
+function tempo_2_playrate(cur_rate, cur_tempo, target_tempo)
+return cur_rate*(target_tempo/cur_tempo)
 end
 
 
@@ -28340,6 +28398,19 @@ return t[idx] and '!' or ''
 end
 -- USE:
 -- menu = check({sett1, sett2, sett3, sett4}, 2)..'Setting 2'
+
+
+
+function access_key(item, char)
+-- item is menu item label
+-- char is menu item laber char supposed to be
+-- precended with amersand and followed by underscore;
+-- the char must be unique in the label,
+-- if not, the function only affects the first found char;
+-- to ensure uniqueness digits 0-9 could be used
+local item = item:gsub(char, '&'..char:gsub('.', '%0\204\178'), 1) -- '\204\178' -- Combining Low Line U+0332 // internal gsub in case char arg contains more than a single character
+return item
+end
 
 
 
@@ -34097,7 +34168,7 @@ C O L O R
 	RGB_To_Normalized
 	hex_col_2_int1
 	hex_col_2_int2
-	int_col2hex
+	int_col_2_hex
 	HEX_Col_2_RGB
 	Split_Integer_To_RGB_And_Combine
 	Extract_Object_Color
@@ -34378,7 +34449,12 @@ M E A S U R E M E N T S / C A L C U L A T I O N S
 	Offset_Shift_Value_To_Land_On_Natural_Keys2
 	get_time_sel_or_loop_len
 	semitones_to_playrate
+	pitch_shift_2_sample_length
+	tempo_2_pitch
+	pitch_2_tempo
+	tempo_2_playrate
 
+	
 
 U T I L I T Y
 
@@ -34435,6 +34511,7 @@ U T I L I T Y
 	Menu_With_Toggle_Options2
 	check1
 	check2
+	access_key
 	calc_menu_item_idx
 	Toggle_Option
 	Create_Submenus_Dynamically
