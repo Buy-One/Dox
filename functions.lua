@@ -8048,7 +8048,8 @@ function GetSet_Image(obj, path)
 -- and file name or relative path to project directory,
 -- in the chunk in all 3 cases only the file name is listed in TRACKIMGFN attribute
 -- or relative path under the project directory,
--- the same is true to item notes image chunk attribute RESOURCEFN;
+-- the same is true to item notes image chunk attribute RESOURCEFN,
+-- but only after project reload, when just set full path is listed;
 -- relies on Dir_Or_File_Exists()
 
 	if path and (not ('PNG,JPG,JPEG'):lower():match(path:lower():match('.+%.(%w+)$'))
@@ -8085,6 +8086,137 @@ local file, chunk
 -- if not found a warning is displayed
 return file and Dir_Or_File_Exists(r.resolve_fn(file, ''))
 
+end
+
+
+
+function Add_Remove_Track_Icon(tr, f_path)
+-- when track is unfrozen the icon added after freezing isn't removed;
+-- pass empty f_path to remove
+local f_path = f_path or ''
+r.GetSetMediaTrackInfo_String(tr, 'P_ICON', f_path, true) -- setNewValue ttue
+end
+
+
+
+function Track_Sends_Audio_Or_MIDI(tr, sibl_t)
+-- meant to evaluate sends of children tracks
+-- in a folder whose parent is being frozen
+-- in order to determine whether to apply to them
+-- BYPASS_DESCENDANT_TRACK_FX and MUTE_DESCENDANT_TRACKS script settings;
+-- tr is a folder child track,
+-- sibl_t is table stemming from Get_All_Descendants()
+-- containing all siblings of tr;
+-- track is considered sending if it has active send
+-- and is either itself has items or passes audio
+-- or midi received from other tracks via receives;
+-- for evaluating track in other scenarios sibl_t may be omitted;
+-- returns two boolean values indicating precense of 
+-- active sends and presence of at least one post fx send among them
+
+
+-- find at least one send to a destination which warrants
+-- leaving the send operational, i.e. not muting the track
+-- and not bypassing its fx chain
+local Get, audio, midi, post_fx_snd = r.GetTrackSendInfo_Value
+	for i=0, r.GetTrackNumSends(tr,0)-1 do -- 0 sends
+	local audio_snd = Get(tr, 0, i, 'I_SRCCHAN') ~= -1 -- 0 send // audio send enabled
+	local midi_snd = Get(tr, 0, i, 'I_MIDIFLAGS')&0x1F ~= 31 -- OR &31 ~= 31 // 5 bit mask, low 5 bits source channel, midi send not disabled // 0 send
+		if audio_snd or midi_snd then
+		local mode = Get(tr, 0, i, 'I_SENDMODE') -- 0 send
+		local dest_tr = Get(tr, 0, i, 'P_DESTTRACK') -- 0 send
+		-- not evaluating send level and mute state because these can be changed by the user any time
+		-- so don't warrant ignoring send completely
+			if mode ~= 8 -- not pre-receive send, otherwise the audio sent to current track from the pre-receive destination track receiving midi will be frozen at its parent track level and keeping send operational won't make sense
+			and (not sibl_t
+			or (not sibl_t[dest_tr] -- doesn't send to a sibling via the current send // otherwise the sibling receive will be frozen and the parent level and sibling Master/parent send will be auto-disabled by freeze action so keeping send operational won't make sense
+			or Track_Sends_Audio_Or_MIDI(dest_tr, sibl_t)) -- or does send to a sibling and the sibling itself sends to outside tracks so audio path must remain open
+			and not r.IsTrackSelected(dest_tr) -- doesn't send to a selected track which will be frozen itself by dint of being selected and whose receives will be automatically cleared so the send will be cleared too
+			then
+			-- running the loop til the end to catch at least one post-fx send
+			-- to justify not bypassing the fx chain if 'bypass descendant FX' setting is enabled
+			-- and catch all possible send types, i.e. audio and midi
+			post_fx_snd = post_fx_snd or mode ~= 1 -- mode isn't pre-fx
+			audio, midi = audio or audio_snd, midi or midi_snd
+			end
+		end
+	end
+
+	if not audio and not midi then return end -- no sends
+
+
+	local function evaluate_track_send_data_src(tr, audio, midi)
+	-- search for track send data source, which is either items on the track or its receives
+		for i = 0, r.CountTrackMediaItems(tr)-1 do
+		local item = r.GetTrackMediaItem(tr, i)
+		local take = r.GetActiveTake(item)
+		-- not evaluating take level, item mute status, audio source / midi note events
+		-- being within visible take area or existing at all
+		-- because these can be changed by the user any time
+		-- so don't warrant ignoring such items completely
+			if take then -- ensures that not an empty item
+				if audio then
+				local src = r.GetMediaItemTake_Source(take)
+				src = src or r.GetMediaSourceParent(src) -- won't return accurate pointer for reversed source and source section, that is those which have either 'Section' or 'Reverse' checkboxes checked in the 'Item properties' window, hence next line
+				local typ = r.GetMediaSourceType(src, ''):gsub('_OFFLINE_', '') -- media forced offline state when type includes _OFFLINE_ prefix
+				local file = r.GetMediaSourceFileName(src, '')
+					if typ:match('VIDEO') and not valid_image_extension(file) -- VIDEO type covers image files, which are irrelevant here, using match() to accommodate _OFFLINE_VIDEO type
+					or ('WAVE,RPP_PROJECT,CLICK,LTC,MP3,VORBIS,OPUS,REX,FLAC,SD2,WAVPACK,SECTION'):match(typ)
+					then return 1
+					end
+				end
+				if midi and r.TakeIsMIDI(take) then return 1 end
+			end
+		end
+
+	-- if audio/midi items weren't found, evaluate track receives
+	local Get = r.GetTrackSendInfo_Value
+		for i=0, r.GetTrackNumSends(tr,-1)-1 do -- -1 receives
+		local audio_rcv = Get(tr, -1, i, 'I_SRCCHAN') ~= -1 -- arg -1 receive // audio send enabled
+		local midi_rcv = Get(tr, -1, i, 'I_MIDIFLAGS')&0x1F ~= 31 -- OR &31 ~= 31 // 5 bit mask, low 5 bits source channel, midi send not disabled // -1 receive
+		-- not evaluating send level and mute state because these can be changed by the user any time
+		-- so don't warrant ignoring send
+			if audio and audio_rcv or midi and midi_rcv then
+			local src_tr = Get(tr, -1, i, 'P_SRCTRACK') -- -1 receive
+				-- scan items on the receive source track and if not found
+				-- scan its own receives recursively
+				if evaluate_track_send_data_src(src_tr, audio, midi) then
+				return 1
+				end
+			end
+		end
+	end
+
+return evaluate_track_send_data_src(tr, audio, midi), post_fx_snd
+
+end
+
+
+
+function Re_Store_TCP_Layout(tr, layout_name)
+local GetSet = r.GetSetMediaTrackInfo_String
+	if not layout_name then -- store
+	local ret, layout = GetSet(tr, 'P_TCP_LAYOUT', '', false) -- setNewValue false // if layout is set to 'Global default', layout val is an empty string which can't be used to apply next/previous because it's not returned by ThemeLayout_GetLayout() and so isn't included in the table; Global default layout is enabled via Options -> Layouts
+			if #layout == 0 then -- Global default is applied, look up its actual name
+			ret, layout = r.ThemeLayout_GetLayout(layout_type, -1) -- -1 to query current default value
+			end
+	return layout
+	else -- apply
+	GetSet(tr, 'P_TCP_LAYOUT', layout_name, true) -- setNewValue true
+	end
+end
+
+
+
+function Re_Store_TCP_Color(tr, col)
+-- col is base 10 value
+local GetSet = not col and r.GetMediaTrackInfo_Value or r.SetMediaTrackInfo_Value
+	if not col then
+	local col = GetSet(tr, 'I_CUSTOMCOLOR')
+	return col < 0x1000000 and 0 or col-0x1000000 -- subtract to ensure consistency of color values and then be able to set color by re-adding 0x1000000 // if returned color integer is smaller than 0x1000000 then it was stored but not applied, in which case the track with be colored with theme default color, integer 0; tcp default color integer is 16576 immediatedly after REAPER startup which equals 192,64,0 - RGB, the color selected in the track color picker by default, but not applied; if 'Track: Set to default color' action was applied at least once the value becomes 0 (relevant to versions 5 - 7, didn't test earlier), so this expression prevents storage of this non-applied color as default so that it's not applied at the restoration stage
+	else
+	GetSet(tr, 'I_CUSTOMCOLOR', col == 0 and 0 or col|0x1000000) -- if default color, pass 0 without 0x1000000 to restore it
+	end
 end
 
 
@@ -8520,6 +8652,30 @@ local SendInfo = r.GetTrackSendInfo_Value
 	end
 
 end
+
+
+
+
+function Active_Audio_Receives_Exist(tr)
+local Get = r.GetTrackSendInfo_Value
+	for i=0, r.GetTrackNumSends(tr,-1)-1 do -- -1 receives
+	local audio_rcv = Get(tr, -1, i, 'I_SRCCHAN') ~= -1 -- arg -1 receive // audio send enabled
+		if Get(tr, -1, i, 'B_MUTE') ~= 1 then -- receive not muted // OR == 0
+		local src_tr = Get(tr, -1, i, 'P_SRCTRACK') -- -1 receive
+			-- scan items on the receive source track and if not found
+			-- scan its own receives recursively
+			for i=0, r.CountTrackMediaItems(src_tr)-1 do
+			local item = r.GetTrackMediaItem(src_tr, i)
+				if r.GetActiveTake(item) and r.GetMediaItemInfo_Value(item, 'B_MUTE') == 0 -- valid take and not muted // presence of note events in MIDI items as well as items level aren't evaluated
+				then return 1
+				end
+			end
+		return Active_Audio_Receives_Exist(src_tr) -- if not exited early go recursive scanning the entire receive path
+		end
+	end
+end
+
+
 
 
 
@@ -18342,7 +18498,7 @@ end
 
 
 
-function Build_Peak_Files_For_Sel_Items(want_sel_tracks) -- used in Load_Track_Template()
+function Build_Peak_Files_For_Sel_Items(want_sel_tracks)
 -- if want_sel_tracks is true rebuilds for all items on selected tracks,
 -- otherwise for the currently selected items;
 -- if rebuilding for items on selected tracks, relies on Re_Store_Selected_Items2() function
@@ -18376,6 +18532,13 @@ end
 
 
 --=================================== C O L O R =======================================
+
+
+local retval, int = r.GR_SelectColor(r.GetMainHwnd()) -- if main window handle isn't passed, the main window will be able to obscure the color picker window // since build 7.83 opens color picker, OS supplied or REAPER's built-in, depending in the Preference -> Appearance -> Use OS provided color chooser
+	if retval == 0 then return color -- canceled
+	else return string.format('#%x', int) -- format as a hexadecimal
+	end
+
 
 
 function Theme_Color_To_Native(color)
@@ -19906,7 +20069,7 @@ end
 
 
 function Get_Ruler_Lane_Count(want_visible)
--- since as of build 7.65 lane count isn't accessible via API
+-- since before build 7.71 lane count isn't accessible via API
 -- the function uses a hack of creating a temp marker
 -- and force moving it to another lane starting from lane
 -- at index 100
@@ -20076,14 +20239,15 @@ end
 
 
 
-function Set_Ruler_Height(ruler_h_init)
+function Set_Ruler_Height(lane_count, ruler_h_init)
+-- lane_count is optional, stems from Get_Ruler_Lane_Count(),
+-- if invalid the function relies on Get_Ruler_Lane_Count();
 -- ruler_h_init is optional, to only set height
 -- when it wasn't properly updated,
 -- stems from r.GetSetProjectInfo(0, 'RULER_HEIGHT', 0, false) -- isSet false
--- which must be queried before change is effected
--- and the function run after r.UpdateTimeline()
--- which isn't reliable in refreshing ruler height,
--- relies on Get_Ruler_Lane_Count()
+-- which is queried before change in visible lane count,
+-- while this function is run after r.UpdateTimeline()
+-- which isn't reliable in refreshing ruler height
 
 	-- only supported since build 7.62
 	if tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.62 then return end
@@ -20091,10 +20255,10 @@ function Set_Ruler_Height(ruler_h_init)
 local GetSet = r.GetSetProjectInfo
 local h = GetSet(0, 'RULER_HEIGHT', 0, false) -- isSet false
 
-	if ruler_h_init and h == ruler_h_init or not ruler_h_init then
+	if ruler_h_init and h == ruler_h_init or not ruler_h_init then -- after change ruler height is the same or original height is uknown
 
 	local lane_cnt = Get_Ruler_Lane_Count()
-	local collapsed, ref_lane_idx, --hidden -- ONLY USED IN THE INEFFICIENT METHOD OF UNCOLLAPSING BELOW
+	local collapsed, ref_lane_idx--, hidden -- ONLY USED IN THE INEFFICIENT METHOD OF UNCOLLAPSING BELOW
 
 		-- filter out hidden lanes
 		for i=0, lane_cnt-1 do
@@ -20108,10 +20272,10 @@ local h = GetSet(0, 'RULER_HEIGHT', 0, false) -- isSet false
 			end
 		--]]
 			if GetSet(0, 'RULER_LANE_HIDDEN:'..i, 0, false) == 0 then -- is_set false
-			collapsed = collapsed or GetSet(0, 'RULER_LANE_VISIBLE:'..i, 0, false) == 0
-			ref_lane_idx = i
+			collapsed = collapsed or GetSet(0, 'RULER_LANE_VISIBLE:'..i, 0, false) == 0 -- once a non-hidden lane which isn't visible in the Ruler is found, store truth
+			ref_lane_idx = i -- store latest non-hidden lane index
 			end
-			if collapsed then break end
+			if collapsed then break end -- there's a non-hidden lane that's not visible in the Ruler
 		end
 
 		if lane_cnt > 0 and collapsed then
@@ -20119,9 +20283,9 @@ local h = GetSet(0, 'RULER_HEIGHT', 0, false) -- isSet false
 		local i = 0
 		r.PreventUIRefresh(1)
 			repeat
-			h = GetSet(0, 'RULER_HEIGHT', h+1, true) -- isSet true
+			h = GetSet(0, 'RULER_HEIGHT', h+1, true) -- isSet true // increment by 1 px
 			i=i+1
-			until GetSet(0, 'RULER_LANE_VISIBLE:'..ref_lane_idx, 0, false) == 1
+			until GetSet(0, 'RULER_LANE_VISIBLE:'..ref_lane_idx, 0, false) == 1 -- until last non-hidden lane becomes visible in the Ruler
 		r.PreventUIRefresh(-1)
 
 	--[[ -- WORKS BUT INEFFICIENT BECAUSE ENDS UP UNCOLLAPSING LANES BY THE AMOUNT GREATER THAN THE MINIMUM REQUIRED FOR THEIR VISIBILITY
@@ -23361,12 +23525,14 @@ end
 
 
 
-function Set_Ruler_Height(ruler_h_init)
+function Set_Ruler_Height(lane_count, ruler_h_init)
+-- lane_count is optional, stems from Get_Ruler_Lane_Count(),
+-- if invalid the function relies on Get_Ruler_Lane_Count();
 -- ruler_h_init is optional, to only set height
 -- when it wasn't properly updated,
 -- stems from r.GetSetProjectInfo(0, 'RULER_HEIGHT', 0, false) -- isSet false
--- which must be queried before change is effected
--- and the function run after r.UpdateTimeline()
+-- which is queried before change in visible lane count,
+-- while this function is run after r.UpdateTimeline()
 -- which isn't reliable in refreshing ruler height
 
 	-- only supported since build 7.62
@@ -23375,10 +23541,10 @@ function Set_Ruler_Height(ruler_h_init)
 local GetSet = r.GetSetProjectInfo
 local h = GetSet(0, 'RULER_HEIGHT', 0, false) -- isSet false
 
-	if ruler_h_init and h == ruler_h_init or not ruler_h_init then
+	if ruler_h_init and h == ruler_h_init or not ruler_h_init then -- after change ruler height is the same or original height is uknown
 
 	local lane_cnt = Get_Ruler_Lane_Count()
-	local collapsed, ref_lane_idx, --hidden -- ONLY USED IN THE INEFFICIENT METHOD OF UNCOLLAPSING BELOW
+	local collapsed, ref_lane_idx--, hidden -- ONLY USED IN THE INEFFICIENT METHOD OF UNCOLLAPSING BELOW
 
 		-- filter out hidden lanes
 		for i=0, lane_cnt-1 do
@@ -23392,10 +23558,10 @@ local h = GetSet(0, 'RULER_HEIGHT', 0, false) -- isSet false
 			end
 		--]]
 			if GetSet(0, 'RULER_LANE_HIDDEN:'..i, 0, false) == 0 then -- is_set false
-			collapsed = collapsed or GetSet(0, 'RULER_LANE_VISIBLE:'..i, 0, false) == 0
-			ref_lane_idx = i
+			collapsed = collapsed or GetSet(0, 'RULER_LANE_VISIBLE:'..i, 0, false) == 0 -- once a non-hidden lane which isn't visible in the Ruler is found, store truth
+			ref_lane_idx = i -- store latest non-hidden lane index
 			end
-			if collapsed then break end
+			if collapsed then break end -- there's a non-hidden lane that's not visible in the Ruler
 		end
 
 		if lane_cnt > 0 and collapsed then
@@ -23403,9 +23569,9 @@ local h = GetSet(0, 'RULER_HEIGHT', 0, false) -- isSet false
 		local i = 0
 		r.PreventUIRefresh(1)
 			repeat
-			h = GetSet(0, 'RULER_HEIGHT', h+1, true) -- isSet true
+			h = GetSet(0, 'RULER_HEIGHT', h+1, true) -- isSet true // increment by 1 px
 			i=i+1
-			until GetSet(0, 'RULER_LANE_VISIBLE:'..ref_lane_idx, 0, false) == 1
+			until GetSet(0, 'RULER_LANE_VISIBLE:'..ref_lane_idx, 0, false) == 1 -- until last non-hidden lane becomes visible in the Ruler
 		r.PreventUIRefresh(-1)
 
 	--[[ -- WORKS BUT INEFFICIENT BECAUSE ENDS UP UNCOLLAPSING LANES BY THE AMOUNT GREATER THAN THE MINIMUM REQUIRED FOR THEIR VISIBILITY
@@ -23992,11 +24158,13 @@ local sep = path:match('[\\/]')
 path = path:match('.+[\\/]$') and path:sub(1,-2) or path -- last separator is removed so the path is properly formatted for io.open() and os.rename()
 local OS = r.GetAppVersion()
 local win = not OS:match('/') or OS:match('/x')
+-- OR
+-- win = r.GetOS():sub(1,3) == 'Win'
 	if win then
 	local _, mess = io.open(path)
 	return #path:gsub('[%c%.]', '') > 0 and mess and mess:match('Permission denied') and path..sep -- dir exists // this one is enough HOWEVER THIS IS ALSO THE RESULT IF THE path var ONLY INCLUDES DOTS, therefore gsub ensures that besides dots there're other characters
 	else
-	-- on Windows this doesn't work for directories in REAPER but works with external Lua runtimes, in ZeroBrane for example
+	-- on Windows this doesn't work for directories inside REAPER directory, but works with external Lua runtimes, in ZeroBrane for example
 	local ok, mess, code = os.rename(path, path)
 	return (ok or code == 13) and path..sep -- 13 is error code for 'exists but permission denied' on some systems
 	end
@@ -24004,10 +24172,45 @@ end
 
 
 
+function Dir_exists4(path) -- using temp file
+local path = path:match('^%s*(.-)%s*$') -- remove leading/trailing spaces // OR ('(%S.+)%s*$')
+local sep = path:match('[\\/]')
+	if not sep then
+		-- if path is disk root where the separator isn't listed, use forward slash, which should work on Windows as well
+		if path:match('^%u:$') then sep = '/'
+		else return -- likely not a string representing a path
+		end
+	end
+path = path:match('.+[\\/]$') and path or path..sep -- add trailing separator if absent
+
+math.randomseed(os.time())
+local f_path = path..'tmp_'..math.random(100000, 999999)
+--[[ ALTERNATIVE WAY OF FILE NAME GENERATION
+local tmp = os.tmpname()
+os.remove(tmp)
+local f_path = path..tmp:match('([^\\/]+)$')
+--]]
+
+local f = io.open(f_path, 'r')
+	if not f then -- file with random name doesn't exist, try to create it
+	f = io.open(f_path, 'w')
+	end
+	if not f then return end -- if file still could be created when original f was invalid, the directory doesn't exist
+
+-- either the original f was valid or file could be created, so directory does exist
+f:close()
+os.remove(f_path)
+return 1
+end
+
+
+
 function Dir_Or_File_Exists(path, want_dir)
 -- CROSS-PLATFORM, BUT RETURNS TRUE IF THE PATH DOESN'T INCLUDE THE ACTUAL FILE NAME
--- so for file path validation file name presence must be ensured
-	if not want_dir and not path:match('.-%.%w+$') then return end -- file name is missing
+-- so for file path validation file name presence must be ensured;
+-- on Windows this doesn't work for validating directories inside REAPER directory 
+-- but works with external Lua runtimes, in ZeroBrane for example
+	if not want_dir and not path:match('[\\/].+%.%w+$') then return end -- file name is missing
 local ok, mess, code = os.rename(path, path)
 return (ok or code == 13) and path -- 13 is error code for 'exists but permission denied' on some systems
 end
@@ -24784,7 +24987,8 @@ end
 function open_dir_in_file_browser(dir) -- see also open_directory() below
 -- used in REAPER Profile terminal_CLEAN.lua
 local OS = r.GetOS():sub(1,3)
-local command = OS == 'Win' and {'explorer'} or (OS == 'OSX' or OS == 'mac') and {'open'} or {'nautilus', 'dolphin', 'gnome-open', 'xdg-open', 'gio open', 'caja', 'browse'}
+local command = OS == 'Win' and {'explorer'} or (OS == 'OSX' or OS == 'mac') and {'open'} 
+or {'nautilus', 'dolphin', 'gnome-open', 'xdg-open', 'gio open', 'caja', 'browse'}
 -- https://askubuntu.com/questions/31069/how-to-open-a-file-manager-of-the-current-directory-in-the-terminal
 	for k,v in ipairs(command) do
 	local result = r.ExecProcess(v..' '..dir, -1) -- timeoutmsec is -1 = no wait/terminate // -- if dir is system root with slash, e.g. C:/ opens 'My Documents' on Windows, must be either 'C:' or 'C:\\'
@@ -24809,6 +25013,13 @@ r.Main_OnCommand(43206, 0) -- Show render path in explorer // open the dir
 r.GetSetProjectInfo_String(0, 'RENDER_FILE', render_path, true) -- is_set true
 end
 
+
+
+function Open_Directory(dir) -- combines open_dir_in_file_browser() and open_directory()
+local open = tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.73 and open_dir_in_file_browser
+or open_directory
+open(dir)
+end
 
 
 
@@ -25511,7 +25722,7 @@ or lin and {'/','\0'} or mac and {'/',':'}
 	name = name:gsub(char, '')
 	end
 
-	if #name:gsub(' ','') == 0 then
+	if #name:gsub(' ','') == 0 then -- OR not name:match('%S')
 	Error_Tooltip('\n\n the file name does not \n\n include valid characters. \n\n', 1, 1) -- caps, spaced true
 	return end
 
@@ -25519,7 +25730,12 @@ local win_illegal = 'CON,PRN,AUX,NUL,COM1,COM2,COM3,COM4,COM5,COM6,COM7,COM8,COM
 	if win then
 		for ill_name in win_illegal:gmatch('[^,]+') do
 			if name:match('^%s*'..ill_name..'%s*$') or name:match('^%s*'..ill_name:lower()..'%s*$')
-			then name = '' break end -- illegal names padded with spaces aren't allowed either
+			then -- illegal names padded with spaces aren't allowed either
+			Error_Tooltip('\n\n illegal file name \n\n', 1, 1, -100, -280) -- caps, spaced			
+		--	name = '' 
+		--	break
+			return
+			end 
 		end
 	end
 
@@ -25533,6 +25749,8 @@ local win_illegal = 'CON,PRN,AUX,NUL,COM1,COM2,COM3,COM4,COM5,COM6,COM7,COM8,COM
 	end
 
 end
+
+
 
 
 function sanitize_file_name2(filename)
@@ -25560,7 +25778,7 @@ end
 
 
 
-function sanitize_file_path(f_path)
+function sanitize_file_path1(f_path)
 -- the limit is 256 characters
 -- truncating the file name if needed
 -- relies on Error_Tooltip() function
@@ -25638,6 +25856,78 @@ end
 
 
 
+
+function sanitize_file_path2(f_path)
+-- only suitable for file/folder names, not paths
+-- https://stackoverflow.com/questions/1976007/what-characters-are-forbidden-in-windows-and-linux-directory-names
+-- relies on Error_Tooltip() function
+
+-- make the stock function count characters rather than bytes
+-- the change applies to the entire environment scope
+-- doesn't affect # operator
+--[[
+string.len = 	function(self)
+					return #self:gsub('[\128-\191]','')
+					end
+]]
+-- OR
+function string.len(self)
+return #self:gsub('[\128-\191]','') -- discard the continuation bytes, if any
+end
+
+local path, name, ext = f_path:match('(.+[\\/])(.+)(%.%w+)')
+
+local orig_len = name:len()
+local OS = r.GetAppVersion()
+local lin, mac = OS:match('lin'), OS:match('OS')
+local win = not lin and not mac
+local t = win and {'<','>',':','"','/','\\','|','?','*'}
+or lin and {'/','\0'} or mac and {'/',':'}
+
+	for k, char in ipairs(t) do
+	name = name:gsub(char, '')
+	end
+
+	if #name:gsub(' ','') == 0 then -- OR not name:match('%S')
+	Error_Tooltip('\n\n the file name does not \n\n include valid characters. \n\n', 1, 1) -- caps, spaced true
+	return end
+
+local win_illegal = 'CON,PRN,AUX,NUL,COM1,COM2,COM3,COM4,COM5,COM6,COM7,COM8,COM9,LPT1,LPT2,LPT3,LPT4,LPT5,LPT6,LPT7,LPT8,LPT9'
+	if win then
+		for ill_name in win_illegal:gmatch('[^,]+') do
+			if name:match('^%s*'..ill_name..'%s*$') or name:match('^%s*'..ill_name:lower()..'%s*$')
+			then -- illegal names padded with spaces aren't allowed either
+			Error_Tooltip('\n\n illegal file name \n\n', 1, 1, -100, -280) -- caps, spaced
+			return
+			end
+		end
+	end
+
+local name_len = name:len()
+	
+	if name_len == 0 then 
+	Error_Tooltip('\n\n no valid characters in the file name \n\n', 1, 1, -100, -280) -- caps, spaced true
+	else -- if after the sanitation there're characters left
+	local path_len = path:len() + 1 -- 1 is the closing separator
+	local diff = 256 - path_len - name_len - #ext
+		if diff <= 0 then -- the length of the path without the file name is already in excess, truncation of the file name won't help
+		local excess = diff < 0 and '\n\n   by '..math.abs(diff)..' characters.' or ''
+		Error_Tooltip('\n\n the file path length \n\n   exceeds the limit '..excess..' \n\n', 1, 1, -100, -280) -- caps, spaced true
+		return
+		end
+	local shorter = name_len < orig_len
+		if shorter then
+		Error_Tooltip('\n\n\t the file name has been \n\n stripped of illegal characters. '
+		..'\n\n\t      please review it \n\n', 1, 1, -100, -280) -- caps, spaced
+		end
+	return name, shorter
+	end
+
+end
+
+
+
+
 function Copy_Or_Move_File(cur_file_path, new_file_path, want_move)
 -- cur_file_path includes file name
 -- new_file_path excludes file name
@@ -25677,10 +25967,39 @@ return t
 end
 
 
-function get_cwd() -- current working directory
+
+function get_cwd1() -- current working directory
 -- https://stackoverflow.com/a/73139370/8883033
-return io.popen("cd"):read()
+-- the process flashes a shell window on Windows;
+-- io.popen executes the command - Lua spawns a background system shell 
+-- (typically cmd.exe on Windows) and runs cd inside it;
+-- 'cd/pwd' command prints the path - running 'cd/pwd' without any arguments 
+-- prints the current working directory to standard output;
+-- handle captures the output stream: io.popen returns a file handle 
+-- connected to that shell's stdout;
+-- handle:read() reads that stream: Calling :read() (defaults to "*l", i.e. first line) 
+-- pulls the printed path string out of the pipe and returns it to the Lua script.
+local cmd = package.config:sub(1,1) == '/' and 'pwd' or 'cd' -- cd is Windows, pwd i Mac/Linux
+local handle = io.popen(cmd)
+local cwd = handle:read() -- read("*l")
+handle:close()
+return cwd
 end
+
+
+
+function get_cwd2()
+-- the process flashes a shell window on Windows
+local tmp = os.tmpname()
+local cmd = package.config:sub(1,1) == '/' and 'pwd' or 'cd' -- cd is Windows, pwd i Mac/Linux
+os.execute(cmd..' > '..tmp)
+local f = io.open(tmp, 'r')
+local cwd = f:read('*a'):gsub('%s+$', '') -- trim trailing newline // the file path is automatically written into the temp file, that's why it can be retrieved
+f:close()
+os.remove(tmp)
+return cwd
+end
+
 
 
 
@@ -25848,9 +26167,65 @@ end
 
 
 
-function valid_image_extension(path)
-return ('PNG,JPG,JPEG'):lower():match(path:lower():match('.+%.(%w+)$'))
+
+function valid_image_extension(f_path, ext_list)
+-- ext_list list is string, comma separated extensions
+return (ext_list or 'PNG,JPG,JPEG'):lower():match(f_path:lower():match('.+%.(%w+)$'))
 end
+
+
+
+
+function Save_File_Dialogue(path)
+-- path is default save path;
+-- in builds older than 7.70 and without installed js_ReaScriptAPI extension
+-- relies on sanitize_file_path2() and File_Exists3() functions;
+-- modify supported extensions lists and other properties
+-- in GetUserFileName() and JS_Dialog_BrowseForSaveFile()
+
+local old_build = tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.70
+local title = 'Save File'
+local name_init, ret, output
+
+::RELOAD::
+
+	if not old_build then
+	ret, path = r.GetUserFileName(0, title, path..(name_init or ''), 'Text files|*.RulerLanes') -- mode 0, path to file for saving // actually name_init is redundant here because the dialogue validates file names, so it won't be necessary to do this with sanitize_file_path2() and File_Exists3() below and reload the dialogue if validation failed
+	else
+		if r.JS_Dialog_BrowseForSaveFile then
+		ret, path = r.JS_Dialog_BrowseForSaveFile(title, path:sub(1,-2), name_init or '', 'Text files (.RulerLanes)\0*.RulerLanes\0\0') -- stripping trailing separator from path // regarding name_init same comment as above
+		ret = ret ~= 0 -- ret is 0 when the dialogue has been canceled
+		path = ret and path..'.RulerLanes' -- unlike GetUserFileName() the function returns file path without extension
+		else
+		ret, output = r.GetUserInputs(title, 1, 'File name:,extrawidth=200', name_init or '')
+		end
+	end
+
+	if not ret or output and not output:match('%S') then return end
+
+local name, shorter = sanitize_file_path2(path..(old_build and output and output..'.RulerLanes' or '')) -- for GetUserFileName() and JS_Dialog_BrowseForSaveFile() this is essentially redundant because the dialogues do validate the file name
+
+	if not name or shorter then
+	name_init = not name and output or name
+	goto RELOAD
+	elseif old_build then
+	path = path..name..'.RulerLanes'
+		if File_Exists3(path)
+		and r.MB('File '..name..'.RulerLanes  already exists.\n\nWish to overwrite it?', 'PROMPT', 4) == 7 -- user declined
+		then
+		name_init = not name and output or name
+		goto RELOAD
+		end
+	end
+	
+local sep = path:match('[\\/]')
+path = path:sub(-1) == sep and path or path..sep
+
+return path..name
+
+end
+
+
 
 
 
@@ -27957,6 +28332,7 @@ end
 
 
 
+
 function Get_Main_Script_Settings(main_scr_name)
 -- load main script settings in an ancillary script
 -- and only use ancillary script own setting if they're enabled
@@ -28368,6 +28744,102 @@ local output = Reload_Menu_at_Same_Pos2(table.concat(menu_t), 1) -- keep_menu_op
 	goto RELOAD end
 
 end
+
+
+
+
+function Update_Script_Settings_From_Menu(scr_path, sett_t)
+-- sett_t is a table containing all settings as they were set via the menu
+-- in the order of their appearence in the USER SETTINGS section,
+-- or, if they weren't chaned via the menu, containing the original
+-- script settings in the order of their appearence in the USER SETTINGS section;
+-- relies on Esc() function
+
+local sett_sect, scr_sett_t, found = '', {}
+
+	for line in io.lines(scr_path) do
+		if line:match('----- USER SETTINGS ------') and #scr_sett_t == 0 then found = 1
+		elseif found and line:match('END OF USER SETTINGS') then break
+		elseif found then
+		sett_sect = sett_sect..(#sett_sect > 0 and '\n' or '')..line
+			if line:match('^[%u%w_]+%s*=%s*') then
+			scr_sett_t[#scr_sett_t+1] = line
+			end
+		end
+	end
+
+-- update settings values retrieved from script with the values set via the menu and stored inside sett_t
+	for k, line in ipairs(scr_sett_t) do
+		if k < 3 then -- SCRIPT SPECIFIC
+		line = line:match('.+=%s*%[%[')..sett_t[k]..']]' -- image file paths
+		else
+		line = line:match('.+=%s*"')..sett_t[k]..'"' -- bolean settings
+		end
+	scr_sett_t[k] = line
+	end
+
+local updated_sect = sett_sect
+
+-- update retrieved script settings section with new values
+	for k, line in ipairs(scr_sett_t) do
+	local sett_var = line:match('^(%s*[%u%w_]+%s*=)')
+	line = line:gsub('%%', '%%%%')
+	local cnt
+	updated_sect = updated_sect:gsub(sett_var..'.-\n', line..'\n', 1)
+	end
+
+
+-- update script
+	if sett_sect ~= updated_sect then
+	local f = io.open(scr_path,'r')
+	local cont = f:read('*a')
+	f:close()
+	sett_sect = Esc(sett_sect)
+	updated_sect = updated_sect:gsub('%%', '%%%%')
+	cont = cont:gsub(sett_sect, updated_sect, 1)
+	local f = io.open(scr_path,'w')
+	f:write(cont)
+	f:close()
+	end
+
+end
+--[[ USE:
+
+local is_new_value, scr_path, sect_ID, cmd_ID, mode, resol, val, contextstr = r.get_action_context()
+local scr_name = scr_path:match('[^\\/]+_(.+)%.%w+') -- without path, scripter name & ext
+
+local sett_t = {sett1, sett2, sett3, sett4} -- the settings can be boolean and otherise, all script settings must be listed
+
+::RELOAD::
+local output = Reload_Menu_at_Same_Pos(menu, 1) -- keep_menu_open true
+
+	if output == 0 then -- obviates usage of > 0 in subsequent conditions
+	elseif output < 5 then -- bolean settings section, non-boolean settings need a tailored management mechanism but all are still re-saved into sett_t table
+	local sett = sett_t[output]
+	sett_t[output] = sett:match('%S') and '' or '1' -- toggle
+		-- mutually exclusive settings 1 and 2 which can still be toggled to off
+		if output == 1 and sett_t[output] == '1' then sett_t[2] = ''
+		elseif output == 2 and sett_t[output]== '1' then sett_t[1] = ''
+		end
+	else -- main actions section
+	local sett1, sett2, sett3, sett4 = table.unpack(sett_t) -- initialize settings to pass to functions which follow // IMPORTANT - each setting must be validated with sett:match('%S')
+		if output == 5 then
+		-- some function
+		elseif output == 6 then
+		-- some function
+		end
+	-- if after clicking certain menu item script must exit, use 'output = 0' in the relevant block to prevent menu reload
+	end
+	
+	if output > 0 then goto RELOAD end
+
+-- on script exit
+-- update script settings modified via the menu
+Update_Script_Settings_From_Menu(scr_path, sett_t)
+
+do r.defer(no_undo) end
+
+--]]
 
 
 
@@ -31435,10 +31907,7 @@ function Get_Layouts(section)
 local i, t = 1, {} -- 0 is index of the global default layout, for which the function returns empty string
 	repeat
 	local retval, name = r.ThemeLayout_GetLayout(section, i)
---Msg(#name == 0, 'name')
---Msg(retval)
 		if #name > 0 then -- or 'if retval'
---Msg(name, i)
 		t[#t+1] = name
 		end
 	i=i+1
@@ -31997,6 +32466,22 @@ function is_key_down(vk_code)
 local state = reaper.JS_VKeys_GetState(0.1)
 return state and state:byte(vk_code) ~= 0
 end
+
+
+
+function Display_VK_code()
+-- https://forum.cockos.com/showpost.php?p=2854204
+local keyState = reaper.JS_VKeys_GetState(0)
+	for i = 1, 255 do
+		if keyState:byte(i) ~= 0 then
+		reaper.ClearConsole()
+		reaper.ShowConsoleMsg("Key Code: " .. i..'\n')
+		end
+	end
+-- Re-run the script to continuously check for key presses
+reaper.defer(Display_VK_code)
+end
+
 
 
 
@@ -33831,6 +34316,10 @@ T R A C K S
 	track_TCP_likely_dragged
 	Is_Track_Frozen
 	GetSet_Image
+	Add_Remove_Track_Icon
+	Track_Sends_Audio_Or_MIDI
+	Re_Store_TCP_Layout
+	Re_Store_TCP_Color
 
 
 
@@ -33846,7 +34335,7 @@ S E N D S / R E C E I V E S
 	GetSetTrackSendInfo_Value
 	Get_Set_Track_Snd_Rec_Src_Dest_Channel
 	Audio_Send_Exists
-
+	Active_Audio_Receives_Exist
 
 
 F O L D E R S
@@ -34339,6 +34828,7 @@ F I L E S
 	Dir_Exists1
 	Dir_Exists2
 	Dir_Exists3
+	Dir_Exists4
 	Dir_Or_File_Exists
 	File_Exists1
 	File_Exists2
@@ -34370,6 +34860,7 @@ F I L E S
 	get_file_timestamp4
 	open_dir_in_file_browser
 	open_directory
+	Open_Directory
 	open_proj_directory
 	delete_string_from_file
 	Read_Lines
@@ -34400,7 +34891,8 @@ F I L E S
 	sanitize_file_path
 	Copy_Or_Move_File
 	Get_Last_Accessed_Dir
-	get_cwd()
+	get_cwd1
+	get_cwd2
 	Get_Desktop_Path
 	remove_line_breaks
 	is_image_file
@@ -34410,6 +34902,8 @@ F I L E S
 	collect_files_in_folder
 	Process_File_Path
 	valid_image_extension
+	Save_File_Dialogue
+	
 
 
 M E A S U R E M E N T S / C A L C U L A T I O N S
@@ -34509,6 +35003,7 @@ U T I L I T Y
 	Get_Set_Menu_Toggle_Options
 	Menu_With_Toggle_Options1
 	Menu_With_Toggle_Options2
+	Update_Script_Settings_From_Menu
 	check1
 	check2
 	access_key
@@ -34635,6 +35130,7 @@ U T I L I T Y
 	Obj_Select_Function_Type
 	set_loop_direction
 	is_key_down
+	Display_VK_code
 	mouse_cursor_moved
 	en_de_code_bitfield
 	get_Lua_bitdepth
