@@ -2511,7 +2511,7 @@ function numerate_instances(word, repeats, str)
 -- if the word arg is a literal string Esc() function
 -- may be required;
 -- repeats is integer representing the number
--- of repetitions of the string passed as word arg;
+-- of repetitions of the string passed as 'word' arg;
 -- str is the source string to numerate the word in, optional;
 -- numeration starts at 1
 
@@ -2521,6 +2521,41 @@ local i
 return str:gsub(word, function(c) i = i and i+1 or 1; return c..' '..i end)
 
 end
+
+
+
+function keep_only_last_substring_instance(str, substr)
+-- substring can be literal string or pattern;
+-- relies on Esc() function
+local substr = Esc(substr)
+local _, cnt = a:gsub(substr, '')
+local str = str:gsub(substr, '', cnt-1)
+return str
+end
+
+
+
+function remove_substr_at_indices(str, substr, indices)
+-- removes instances of substr at indices in the str;
+-- indices is string, list of indices delimited by anything;
+-- relies on Esc() function
+local indices2 = indices -- re-assign to re-use original indices var
+local indices = ''
+	-- append decimal zero to indices so they can be accurately captured
+	-- otherwise 1 will match 1, 10, 11 etc. 
+	for idx in indices2:gmatch('%d+') do
+		if idx then
+		indices = indices..(#indices > 0 and ',' or '')..idx..'.0'
+		end
+	end
+local i = 0
+local substr = Esc(substr)
+local str = str:gsub('[%s\t]*'.substr..'[%s\t]*', -- spaces pattern ensures that the substr can only be a complete word
+function(c) i = i+1 return indices:match(i..'%.0') and (c:match('[%s\t]+.-[%s\t]+') and ' ' or '') or c end) -- handle spaces, keeping a single space if the substr is surrounded by these, and removing them otherwise
+return str
+end
+
+
 
 
 function sanitize_string_for_menu(name, pipe) -- see also Esc_Menu_Ops()
@@ -8050,10 +8085,10 @@ function GetSet_Image(obj, path)
 -- or relative path under the project directory,
 -- the same is true to item notes image chunk attribute RESOURCEFN,
 -- but only after project reload, when just set full path is listed;
--- relies on Dir_Or_File_Exists()
+-- relies on File_Exists3()
 
 	if path and (not ('PNG,JPG,JPEG'):lower():match(path:lower():match('.+%.(%w+)$'))
-	or not Dir_Or_File_Exists(path))
+	or not File_Exists3(path))
 	then return end -- if not validated before the function is called // may be used to trugger error message after the fact
 
 local file, chunk
@@ -8084,7 +8119,7 @@ local file, chunk
 -- and while it's loaded REAPER searches for the file in the project folder
 -- then in /Data/track_icons and then in /Data/toolbar_icons,
 -- if not found a warning is displayed
-return file and Dir_Or_File_Exists(r.resolve_fn(file, ''))
+return file and File_Exists3(r.resolve_fn(file, ''))
 
 end
 
@@ -9612,14 +9647,14 @@ function Set_Env_In_Visible(env, vis) -- can be expanded to armed and active
 
 	if not env then return end
 	if r.CountEnvelopePoints(env) > 0 or get_hidden_built_in_track_env(env) then -- validation of fx envelopes in REAPER builds prior to 7.06 // SUCH VALIDATION IS ALWAYS TRUE FOR VALID TRACK FX ENVELOPES AND ALL TAKE ENVELOPES REGARDLESS OF VISIBILITY, FOR VISIBLE BUILT-IN TRACK ENVELOPES REGARDLESS OF PRESENCE OF USER CREATED POINTS AND FOR HIDDEN BUILT-IN TRACK ENVELOPES WHICH HAVE USER CREATED POINTS; FOR TRACK BUILT-IN ENVELOPES WITHOUT USER CREATED POINTS HIDDEN PROGRAMMATICALLY IT'S FALSE THEREFORE THEY MUST BE VALIDATED VIA CHUNK IN WHICH CASE IT LACKS PT (point) ATTRIBUTE i.e. 'not env_chunk:match('\nPT %d')', BECAUSE EVEN THOUGH IN THE ENVELOPE MANAGER THEY'RE NOT MARKED AS ACTIVE WHILE BEING HIDDEN, FUNCTIONS DO RETURN THEIR POINTER, HIDDEN VIA THE ENVELOPE MANAGER SUCH ENVELOPES MAY BECOME INVALID
-	-- Changes produced with the function GetSetEnvelopeInfo_String() in builds 7.19+ aren't registered so undo point cannot be created, bug report https://forum.cockos.com/showthread.php?t=303814, and setting must be done via a chunk, or with actions
+	-- Changes produced with the function GetSetEnvelopeInfo_String() in builds older than 7.50 aren't registered so undo point cannot be created, bug report https://forum.cockos.com/showthread.php?t=303814, and setting must be done via a chunk, or with actions
 	-- Envelope: Toggle hide/display selected envelope 40884
 	-- Envelope: Toggle bypass for selected envelope 40883
 	-- Envelope: Toggle record arm for selected envelope 40863
 	-- that require selecting envelope which may not be the optimal solution
 	-- this bug should not prevent change from being registered when it includes
 	-- data besides envelope attributes
-		if tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.19 then
+		if tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.50 then
 		local retval, env_chunk = r.GetEnvelopeStateChunk(env, '', false) -- isundo false
 		local state = vis and 0 or 1 -- invert the value for the sake of evaluation
 			if env_chunk:match('\nVIS '..state) then -- only change if differs
@@ -9669,53 +9704,62 @@ function Get_Env_State(env, attr)
 local old_build = tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.19
 local attr = attr == 1 and (old_build and 'VIS 1' or 'VISIBLE') or attr == 2 and (old_build and 'ACT 1' or 'ACTIVE')
 or attr == 3 and (old_build and 'ARM 1' or 'ARM') -- same in chunk and as a function attribute
-or attr = 4 and (old_build and 'VIS %d+ 1' or 'SHOWLANE')
-local retval, chunk, state
+or attr == 4 and (old_build and 'VIS %d+ 1' or 'SHOWLANE') -- in VIS attribute field 1 is visibility, field 2 is separate lane
+local retval, env_chunk, state
 	if old_build then
 	retval, env_chunk = r.GetEnvelopeStateChunk(env, '', false) -- isundo false
 	else
 	retval, state = r.GetSetEnvelopeInfo_String(env, attr, '', false) -- setNewValue false
 --Msg(state, 'state')
 	end
-return state and state == '1' or env_chunk and env_chunk:match('\n'..attr..' 1') or false
+return state and state == '1' or env_chunk and env_chunk:match('\n'..attr) or false
 end
 
 
-function Toggle_Env_State(arg, attr, state)
--- arg is either an envelope pointer or an array of envelope pointers
--- attr is integer:
--- 1 - visibility, 2 - bypass state, 3 - armed state
+function Toggle_Env_State(env, attr, state)
+-- env is either an envelope pointer or an array of envelope pointers,
+-- attr is either integer or array of integers:
+-- 1 - visibility, 2 - bypass state, 3 - armed state, 4 - separate lane
 -- state: nil - set the state signified by attr argument of all envelopes to off, true/false - toggle
 -- if state is valid (true/false) its value stems from Get_Env_State()
 
 local old_build = tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.50 -- in older builds changes produced with the function GetSetEnvelopeInfo_String() aren't registered so undo point cannot be created, bug report https://forum.cockos.com/showthread.php?t=303814, and toggling must be done via a chunk, or with actions listed above that require selecting envelope which may not be the optimal solution
 local attr = attr == 1 and (old_build and 'VIS' or 'VISIBLE') or attr == 2 and (old_build and 'ACT' or 'ACTIVE')
 or attr == 3 and 'ARM' -- same in chunk and as a function attribute
-local t, env = type(arg) == 'table' and arg, r.ValidatePtr(arg, 'TrackEnvelope*') and arg
-local hide = state == nil -- only for visibility state
-local state = state and 0 or 1
-local st, fin = 1, env and 1 or t and #t
-	for i=st, fin do
-	local env = env or t[i].env
-		if old_build then
-		local retval, env_chunk = r.GetEnvelopeStateChunk(env, '', false) -- isundo false
-		-- when using chunk, arm state cannot be toggled
-		-- in a bypassed envelope, because arm flag 1 isn't cleared
-		-- on bypassing, so it first must be unbypassed,
-		-- this is not a problem when using GetSetEnvelopeInfo_String() function
-			if attr == 'ARM' and env_chunk:match('\nACT 0') then
-			env_chunk = env_chunk:gsub('\nACT 0', '\nACT 1')
+or attr == 4 and (old_build and 'VIS %d+' or 'SHOWLANE') -- in VIS attribute field 1 is visibility, field 2 is separate lane
+local env = type(env) == 'table' and env or {env}
+local attr = type(attr) == 'table' and attr or {attr}
+--local hide = state == nil -- only for visibility state // NOT SURE WHY THIS IS SEPARATE
+local state = state and 0 or 1 -- toggle
+	for k, env in ipairs(env) do
+		if r.ValidatePtr(env, 'TrackEnvelope*') then
+		local retval, env_chunk = table.unpack(old_build and {r.GetEnvelopeStateChunk(env, '', false)}) -- isundo false
+			for k, attr in ipairs(attr) do
+				if old_build then
+				-- when using chunk, arm state cannot be toggled
+				-- in a bypassed envelope, because arm flag 1 isn't cleared
+				-- on bypassing, so it first must be unbypassed,
+				-- this is not a problem when using GetSetEnvelopeInfo_String() function
+					if attr == 'ARM' and env_chunk:match('\nACT 0') then
+					env_chunk = env_chunk:gsub('\nACT 0', '\nACT 1')
+					end
+			--	env_chunk = env_chunk:gsub('\n'..attr..' %d', '\n'..attr..' '..(hide and 0 or state))
+				env_chunk = env_chunk:gsub('\n'..attr..' %d', '\n'..attr..' '..state)				
+				else
+			--	r.GetSetEnvelopeInfo_String(env, attr, hide and 0 or state, true) -- setNewValue true
+				r.GetSetEnvelopeInfo_String(env, attr, state, true) -- setNewValue true
+				end
 			end
-		env_chunk = env_chunk:gsub('\n'..attr..' %d', '\n'..attr..' '..(hide and 0 or state))
-		r.SetEnvelopeStateChunk(env, env_chunk, false) -- isundo false
-		else
-		r.GetSetEnvelopeInfo_String(env, attr, hide and 0 or state, true) -- setNewValue true
-		local take = r.Envelope_GetParentTake(env)
-		-- redraw the graphics
-			if take then
-			r.UpdateItemInProject(r.GetMediaItemTake_Item(take))
+			if env_chunk then
+			r.SetEnvelopeStateChunk(env, env_chunk, false) -- isundo false
 			else
-			r.TrackList_AdjustWindows(true) -- isMinor true, TCP only
+			local take = r.Envelope_GetParentTake(env)
+			-- redraw the graphics
+				if take then
+				r.UpdateItemInProject(r.GetMediaItemTake_Item(take))
+				else
+				r.TrackList_AdjustWindows(true) -- isMinor true, TCP only
+				end
 			end
 		end
 	end
@@ -9759,13 +9803,19 @@ end
 
 
 
-
 function Delete_Env(env)
 -- deletes with automation items
 	if not env then return end
+local take = r.Envelope_GetParentTake(env)
 r.SetEnvelopeStateChunk(env, '.', false) -- isundo false
-r.TrackList_AdjustWindows(true) -- isMinor true // update tracklist if env was visible
+-- redraw the graphics
+	if take then
+	r.UpdateItemInProject(r.GetMediaItemTake_Item(take))
+	else
+	r.TrackList_AdjustWindows(true) -- isMinor true, TCP only // update tracklist if env was visible
+	end
 end
+
 
 
 function Get_Env_GUID(env, want_vis)
@@ -9773,7 +9823,7 @@ function Get_Env_GUID(env, want_vis)
 
 -- in REAPER builds prior to 7.06 CountTrack/TakeEnvelopes() lists ghost envelopes when fx parameter modulation was enabled at least once without the parameter having an active envelope, hence must be validated with CountEnvelopePoints(env) because in this case there're no points; ValidatePtr(env, 'TrackEnvelope*'), ValidatePtr(env, 'TakeEnvelope*') and ValidatePtr(env, 'Envelope*') on the other hand always return 'true' therefore are useless
 -- SUCH VALIDATION WORKS FOR VISIBLE TRACK BUILT-IN ENVELOPES EVEN WITHOUT USER CREATED POINTS
--- FOR HIDDEN TRACK BUILT-IN ENVELOPES WITHOUT USER CREATED POINTS
+-- FOR TRACK BUILT-IN ENVELOPES WITHOUT USER CREATED POINTS
 -- HIDDEN PROGRAMMATICALLY IT'S FALSE
 -- THEREFORE THEY MUST BE VALIDATED VIA CHUNK IN WHICH CASE IT LACKS PT (point) ATTRIBUTE
 -- i.e. 'not env_chunk:match('\nPT %d')'
@@ -9784,7 +9834,7 @@ function Get_Env_GUID(env, want_vis)
 -- an open envelope by default has 1 point at position 0
 -- in track built-in envelopes without user created points
 -- such point is ignored when the envelope is closed
--- while with user created points it's included in the total point count regardless of the visibility
+-- while with user created points it's included in the total point count regardless of the visibility,
 -- without user created points track enevelope chunk doesn't list any points;
 -- IT ALSO WORKS FOR TRACK FX ENVELOPES AND ALL TAKE ENVELOPES BOTH VISIBLE AND HIDDEN
 -- because their point count doesn't depend on visibility
@@ -9799,12 +9849,12 @@ function Get_Env_GUID(env, want_vis)
 
 local build = tonumber(r.GetAppVersion():match('[%d%.]+'))
 	if not env
-	or env and build < 7.06
-	and r.CountEnvelopePoints(env) == 0
+	or env and build < 7.06 and r.CountEnvelopePoints(env) == 0 -- ghost envelope
 	then return end
 
 local retval, GUID, chunk, is_vis
-	if build >= 6.24 then
+--	if build >= 6.24 then -- build where GUID attribute for GetSetEnvelopeInfo_String was introduced but until 7.38 its uniqueness wasn't guaranteed
+	if build >= 7.38 then
 	retval, GUID = r.GetSetEnvelopeInfo_String(env, 'GUID', '', false) -- setNewValue false
 		if want_vis then
 			if build < 7.19 then
@@ -20091,8 +20141,8 @@ local lane_count = 0
 	else
 	r.PreventUIRefresh(1)
 	local index = r.AddProjectMarker(0, false, 0, 0, '', 0xFFFF) -- isrgn false, pos 0, rgnend 0, wantidx 0xFFFF, to be able to easily find it for deletion // insert temp marker
-	local obj = r.GetRegionOrMarker(0, 0, '') -- index 0, guidStr empty // the function requires timeline index BUT INSERTING THE TEMP MARKER AT POS 0 MAY NOT NECESSARILY MAKE IT THE VERY FIRST IN THE PROJECT IF THERE'S ANOTHER OBJECT ON THE LANE ABOVE, SO A SAFER WAY IS LOOKING FOR IT IN THE LOOP BELOW
---[[
+--	local obj = r.GetRegionOrMarker(0, 0, '') -- index 0, guidStr empty // the function requires timeline index BUT INSERTING THE TEMP MARKER AT POS 0 MAY NOT NECESSARILY MAKE IT THE VERY FIRST IN THE PROJECT IF THERE'S ANOTHER OBJECT ON THE LANE ABOVE, AND IF THERE'S SUCH MARKER, THIS IS WHAT WILL BE DELETED IN THE END AND NOT THE TEMP ONE, SO A SAFER WAY IS LOOKING FOR IT IN THE LOOP BELOW
+--[-[ -- locate the temp marker
 	local i, obj = 0
 		repeat
 		local retval, isrgn, pos, rgnend, name, vis_idx = r.EnumProjectMarkers(i)
@@ -20105,7 +20155,6 @@ local lane_count = 0
 	r.SetRegionOrMarkerInfo_Value(0, obj, 'B_HIDDEN', 1) -- hide, although not strictly necessary thanks to PreventUIRefresh()
 	local parm = 'I_LANENUMBER'
 	local lane_idx_init = r.GetRegionOrMarkerInfo_Value(0, obj, parm)
-	local lane_count
 		for i=100,0,-1 do -- the max lane count was increased to 48 in build 7.78, so 100 it's a bit much
 		r.SetRegionOrMarkerInfo_Value(0, obj, parm, i)
 		local lane_idx = r.GetRegionOrMarkerInfo_Value(0, obj, parm)
@@ -24127,6 +24176,7 @@ return result
 end
 
 
+
 function Dir_Exists2(path) -- short
 -- WINDOWS ONLY, see Dir_Exists3() below
 -- path is a directory path, not file
@@ -24205,11 +24255,12 @@ end
 
 
 
-function Dir_Or_File_Exists(path, want_dir)
+function Dir_Or_File_Exists(path, want_dir) -- OVERALL UNRELIABLE
 -- CROSS-PLATFORM, BUT RETURNS TRUE IF THE PATH DOESN'T INCLUDE THE ACTUAL FILE NAME
 -- so for file path validation file name presence must be ensured;
 -- on Windows this doesn't work for validating directories inside REAPER directory 
--- but works with external Lua runtimes, in ZeroBrane for example
+-- but works with external Lua runtimes, in ZeroBrane for example;
+-- code 13 and hence truth may be returned for a non-existing file;
 	if not want_dir and not path:match('[\\/].+%.%w+$') then return end -- file name is missing
 local ok, mess, code = os.rename(path, path)
 return (ok or code == 13) and path -- 13 is error code for 'exists but permission denied' on some systems
@@ -24235,11 +24286,27 @@ return true
 end
 
 
-function File_Exists3(name, path, ext, sep)
-local sep = sep or path:match('[\\/]')
-local path = path:match('.+[\\/]$') and path or path..sep -- add trailing separator if not included
-return package.searchpath(name, path..'?.'..ext)
+
+function File_Exists3(...)
+-- vararg is either absolute path or 4 argiments: name, path, ext, sep
+-- where ext doesn't include the dot
+local t = {...}
+local name, path, ext, sep = table.unpack(t)
+	if not name then return end
+path = path or t[1] -- either path arg or absoulte path as a single argument
+sep = sep or path:match('[\\/]')
+name = ext and name or path:match('.+[\\/](.+)%.%w+$')
+ext = ext and '.'..ext or path:match('.+(%.%w+)$')
+path = path:match('.+[\\/]') or path -- isolate directory path, either with or without trailing separator
+path = path:match('.+[\\/]$') and path or path..sep -- add trailing separator if not included in the path as one of the four argumemts
+-- 1st argument mustn't contain dots like in file.ext
+-- because they're transformed into directory separator in the 2nd argument
+return package.searchpath(path, '?'..name..ext)
+-- OR
+-- return package.searchpath(name, path..'?'..ext)
 end
+
+
 
 
 function file_exists_alt(path) -- a fix for the peculiarity of the ReaScript API function
@@ -24317,7 +24384,7 @@ end
 function resolve_file_name_collision1(f_path) -- see more comprehensive verson 2 below
 -- the function is supposed to be used after existence
 -- of a homonymous file at the destination path
--- has already been ascertained with functions such as Dir_Or_File_Exists();
+-- has already been ascertained with functions such as File_Exists3();
 -- f_path is the file new path it's supposed to have after
 -- movement/copying;
 -- if the path after file name resolution exceeds 256 char limit
@@ -24337,7 +24404,7 @@ local path, name, ext = f_path:match('(%S.+[\\/])(.+%.)(.+%S)$')
 
 	for i=2,100 do -- starting with 2 to mark second or greater instance of the file
 	name = name:match('.+(%(%d+%)%.)') and name:gsub('%(%d+%)%.', '('..i..').', 1) or name:sub(1,-2)..' ('..i..').' -- if file name already contains suffix of numeral inside paranthesis, only update the numeral
-	local exists = Dir_Or_File_Exists(name, path, ext, sep)
+	local exists = File_Exists3(name, path, ext, sep)
 	--[[ OR
 	local num = name:match('.+(%(%d+%)%.)')
 	num = num and Esc(num)
@@ -24371,7 +24438,7 @@ end
 function resolve_file_name_collision2(f_path)
 -- for preventing collision the function is supposed to be used after existence
 -- of a homonymous file at the destination path
--- has already been ascertained with functions such as Dir_Or_File_Exists(),
+-- has already been ascertained with functions such as File_Exists3(),
 -- but it can also be used for mere truncation of the file name
 -- due to excessive path length;
 -- f_path is the file new path it's supposed to have after
@@ -24405,7 +24472,7 @@ local path, name, ext = f_path:match('(%S.+[\\/])(.+%.)(.+%S)$')
 	num = num and Esc(num)
 	name = num and name:gsub(num, '('..i..').', 1) or name:sub(1,-2)..' ('..i..').' -- if file name already contains suffix of numeral inside paranthesis, only update the numeral
 --[[ OPTIONAL
---	local exists = Dir_Or_File_Exists(name, path, ext, sep)
+--	local exists = File_Exists3(name, path, ext, sep)
 	--	if exists and Get_File_Size4(path..name..ext, 'rb') == ref_file_size
 	--	then return -- exit if identical file was already renamed and copied ------------- THIS MAY NOT WORK BECAUSE OF LAG IN FILE UPDATE ON THE DISK DUE TO WHICH BY THE TIME THIS CONDITION COMES ALONG THE FILE COPED EARLIER WON'T BE REGISTERED BY THE OS AND THUS ACCESSIBLE TO Lua
 	--	else
@@ -24423,7 +24490,7 @@ local path, name, ext = f_path:match('(%S.+[\\/])(.+%.)(.+%S)$')
 			-- shorten the name by removing the parenthesis around the number
 			local name, num = name:match('(.+)%((%d+)%)%.')
 			f_path = path..name..'_'..num..ext
-				if not Dir_Or_File_Exists(f_path) then break end
+				if not File_Exists3(f_path) then break end
 			else
 			local name = name:match('(.+)%(%d+%)') -- exclude number in parenthesis completely, file with such name already exists at the destination path which is why this function is being executed in the first place, so it still should not collide and since inclusion of a number makes its path go over the character limit it needs truncation instead
 			name_len = len(name) -- get length of name without number
@@ -25705,6 +25772,7 @@ return cont
 end
 
 
+
 function sanitize_file_name1(name)
 -- only suitable for file/folder names, not paths
 -- the name must exclude extension
@@ -25939,11 +26007,11 @@ f:close()
 	end
 local sep = new_file_path:match('[\\/]')
 local path = new_file_path..(new_file_path:sub(-1) == sep and '' or sep)..cur_file_path:match('.+[\\/](.+)')-- concatenate full path of the file at the new location
--- may be enhanced with Dir_Or_File_Exists() or File_Exists4() to only move or copy when file doesn't exist
+-- may be enhanced with File_Exists3() to only move or copy when file doesn't exist
 f = io.open(path,'wb')
 f:write(cont)
 f:close()
-return r.file_exists(path) and path -- Dir_Or_File_Exists() or File_Exists4() can be used here instead of r.file_exists()
+return r.file_exists(path) and path -- or File_Exists3() can be used here instead of r.file_exists()
 end
 
 
@@ -26115,12 +26183,13 @@ end
 
 
 
-function collect_files_in_folder(path, t)
+function collect_files_in_folder(path, t, ext)
 -- r.EnumerateFiles(path..'..', 0) -- reset EnumerateFiles() cache by accessing a valid dummy dir, e.g. r.EnumerateFiles(r.GetResourcePath(), 0)
 --r.EnumerateFiles(path, -1) -- -1 to clear the cache, or pass another directory (invalid one is suppported), since 6.20
 -- https://forum.cockos.com/showthread.php?t=203235
 -- applies to r.EnumerateSubdirectories() as well;
--- t is optional
+-- t is optional;
+-- ext is list of file extensions without dot, separated by any delimiter, optional
 
 r.EnumerateFiles(r.GetResourcePath(), 0) -- clear cache
 local t = t or {}
@@ -26129,7 +26198,8 @@ local sep = path:match('[\\/]')
 local i = 0
 	repeat
 	local file = r.EnumerateFiles(path, i) -- only returns file names
-		if file then
+	local extension = file and file:match('.+%.(.+)$')
+		if file and (not ext or ext:match(extension)) then
 		t[#t+1] = path..sep..file
 		end
 	i = i+1
@@ -26144,7 +26214,7 @@ function Process_File_Path(f_path)
 -- file name: project folder root, /Data/track_icons, /Data/toolbar_icons
 -- relative path: project folder subfolders, resource path subfolders
 -- absolute path: at the actual path;
--- relies on Dir_Or_File_Exists()
+-- relies on File_Exists3()
 
 local f_path = f_path:match('%S') and f_path:match('^%s*(.-)%s*$') -- remove leading/trailing spaces // OR ('(%S.+)%s*$')
 	if not f_path then return end
@@ -26160,7 +26230,7 @@ and {proj_path..sep..f_path, resources..sep..f_path}
 or {f_path}
 
 	for k, path in ipairs(t) do
-		if Dir_Or_File_Exists(path) then return path end
+		if File_Exists3(path) then return path end
 	end
 
 end
@@ -26182,33 +26252,45 @@ function Save_File_Dialogue(path)
 -- relies on sanitize_file_path2() and File_Exists3() functions;
 -- modify supported extensions lists and other properties
 -- in GetUserFileName() and JS_Dialog_BrowseForSaveFile()
+-- as well as file extension;
+-- EXTENSION FEATURING IN THE CODE IS SCRIPT SPECIFIC AND SUBJECT TO CHANGE
 
 local old_build = tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.70
-local title = 'Save File'
+local title = 'Save Ruler Lanes'
+local js_ext = r.JS_Dialog_BrowseForSaveFile
+local formats_list = not old_build and 'Text files|*.RulerLanes' or js_ext and 'Text files (.RulerLanes)\0*.RulerLanes\0\0' -- THESE ARE SCRIPT SPECIFIC AND SUBJECT TO CHANGE
 local name_init, ret, output
 
 ::RELOAD::
 
 	if not old_build then
-	ret, path = r.GetUserFileName(0, title, path..(name_init or ''), 'Text files|*.RulerLanes') -- mode 0, path to file for saving // actually name_init is redundant here because the dialogue validates file names, so it won't be necessary to do this with sanitize_file_path2() and File_Exists3() below and reload the dialogue if validation failed
+	ret, path = r.GetUserFileName(0, title, path..(name_init or ''), formats_list) -- mode 0, path to file for saving // returns file path with extension selected from extension menu // actually name_init is redundant here because the dialogue validates file names, so it won't be necessary to do this with sanitize_file_name() and File_Exists() below and reload the dialogue if validation failed
 	else
-		if r.JS_Dialog_BrowseForSaveFile then
-		ret, path = r.JS_Dialog_BrowseForSaveFile(title, path:sub(1,-2), name_init or '', 'Text files (.RulerLanes)\0*.RulerLanes\0\0') -- stripping trailing separator from path // regarding name_init same comment as above
+		if js_ext then
+		ret, path = r.JS_Dialog_BrowseForSaveFile(title, path:sub(1,-2), name_init or '', formats_list) -- stripping trailing separator from path // returns file path with extension selected from extension menu // regarding name_init same comment as above
 		ret = ret ~= 0 -- ret is 0 when the dialogue has been canceled
 		path = ret and path..'.RulerLanes' -- unlike GetUserFileName() the function returns file path without extension
 		else
 		ret, output = r.GetUserInputs(title, 1, 'File name:,extrawidth=200', name_init or '')
 		end
 	end
-
 	if not ret or output and not output:match('%S') then return end
-
+	
+	-- remove duplicate extension if added by the user
+	for k, ext in ipairs{'RulerLanes'} do -- THE LIST IS SCRIPT SPECIFIC AND SUBJECT TO CHANGE
+		if output and output:match('.+%.'..ext) then -- no proper save file dialogue, remove because it will be appended below
+		output = output:match('(.+)%.'..ext)
+		elseif not output and path:match(('%.'..ext):rep(2)..'$') then
+		path = path:match('.-%.'..ext)
+		end
+	end
+	
 local name, shorter = sanitize_file_path2(path..(old_build and output and output..'.RulerLanes' or '')) -- for GetUserFileName() and JS_Dialog_BrowseForSaveFile() this is essentially redundant because the dialogues do validate the file name
 
 	if not name or shorter then
 	name_init = not name and output or name
 	goto RELOAD
-	elseif old_build then
+	elseif old_build and not js_ext then -- JS_Dialog_BrowseForSaveFile() handles file name collision
 	path = path..name..'.RulerLanes'
 		if File_Exists3(path)
 		and r.MB('File '..name..'.RulerLanes  already exists.\n\nWish to overwrite it?', 'PROMPT', 4) == 7 -- user declined
@@ -30632,8 +30714,11 @@ end
 
 
 -- REAPER version check
-function REAPER_Ver_Check1(build) -- build is REAPER build number, the function must be followed by 'do return end'
-	if tonumber(r.GetAppVersion():match('[%d%.]+')) < build then
+function REAPER_Ver_Check1(build) 
+-- build is REAPER build number as string, because when implicitly converted to string
+-- during concatenation for display in the message 0 is truncated in x.x0;
+-- the function must be followed by 'do return end'
+	if tonumber(r.GetAppVersion():match('[%d%.]+')) < tonumber(build) then
 	local x,y = r.GetMousePosition()
 	local mess = '\n\n   THE SCRIPT REQUIRES\n\n  REAPER '..build..' AND ABOVE  \n\n '
 	local mess = mess:gsub('.','%0 ')
@@ -30655,26 +30740,27 @@ local cur_build = tonumber(r.GetAppVersion():match('[%d%.]+'))
 end
 
 
-function REAPER_Ver_Check3(build, want_later, want_earlier, want_current)
--- build is REAPER build number or sring, the function must be followed by 'do return end'
+function REAPER_Ver_Check(build, want_later, want_earlier, want_current)
+-- build is REAPER build number as string, because when implicitly converted to string
+-- during concatenation for display in the message 0 is truncated in x.x0;
+-- the function must be followed by 'do return end'
 -- want_later, want_earlier and want_current are booleans
 -- obviously want_later and want_earlier are mutually exclusive
 -- want_later includes current, want_earlier is the up-to version
-local build = build and tonumber(build)
-local cur_buld = tonumber(r.GetAppVersion():match('[%d%.]+'))
-local later, earlier, current = cur_buld >= build, cur_buld < build, cur_buld == build
-local err = '   the script requires \n\n  '
-local err = want_later and not later and err..'reaper '..build..' and later '
-or want_earlier and not earlier and err..'reaper no later than '..build
-or want_current and not current and 'reaper build '..build
+local ref_build = build and tonumber(build) -- not reusing build var because tonumber() truncates 0 in x.x0
+cur_buld = tonumber(r.GetAppVersion():match('[%d%.]+'))
+local later, earlier, current = cur_buld >= ref_build, cur_buld < ref_build, cur_buld == ref_build
+local err = 'the script requires \n\n '
+local err = want_later and not later and '   '..err..' reaper '..build..' and later '
+or want_earlier and not earlier and '\t'..err..'reaper not later than '..build
+or want_current and not current and ' '..err..'  reaper build '..build
 	if err then
---[-[
+--[[
 	local x,y = r.GetMousePosition()
 	err = err:upper():gsub('.','%0 ')
-	r.TrackCtl_SetToolTip(err, x, y+10, true) -- topmost true
+	r.TrackCtl_SetToolTip('\n\n '..err..' \n\n ', x, y+10, true) -- topmost true
 --]]
-	-- OR
-	-- Error_Tooltip('\n\n '..err..' \n\n', 1, 1) -- caps, spaced true
+	Error_Tooltip('\n\n '..err..' \n\n', 1, 1) -- caps, spaced true
 	return true
 	end -- 'ReaScript:Run' caption is displayed in the menu bar but no actual undo point is created because Undo_BeginBlock() isn't yet initialized, here and elsewhere
 end
@@ -31293,6 +31379,7 @@ r.CSurf_OnScroll(x*val,y*val)
 end
 
 
+
 function Mouse_Wheel_Direction(val, mousewheel_reverse) -- mousewheel_reverse is boolean
 local is_new_value,filename,sectionID,cmdID,mode,resolution,val = r.get_action_context() -- if mouse scrolling up val = 15 - righwards, if down then val = -15 - leftwards // val seems to not be able to co-exist with itself retrieved outside of the function, in such cases inside the function it's returned as 0; if there's another function which includes this function in one of them it won't work properly so the val will have to be taken outiside of both functions and used as an argument in them
 -- THE FUNCTION DOESN'T TAKE INTO ACCOUNT MOUSE CLICK WHICH IS ASSOCIATED WITH val 63
@@ -31310,6 +31397,7 @@ end
 -- end
 
 
+
 function Process_Mouse_Wheel_Direction1(val, mousewheel_reverse) -- mousewheel_reverse is boolean
 local is_new_value,filename,sectionID,cmdID,mode,resolution,val = r.get_action_context() -- if mouse scrolling up val = 15 - righwards, if down then val = -15 - leftwards // val seems to not be able to co-exist with itself retrieved outside of the function, in such cases inside the function it's returned as 0; if there's another function which includes this function in one of them it won't work properly so the val will have to be taken outiside of both functions and used as an argument in them
 -- if mouse scrolling up val = 15 - righwards, if down then val = -15 - leftwards
@@ -31320,6 +31408,7 @@ mousewheel_reverse and val < 0 or val > 0 -- -- wheel out/up/forward = rightward
 end
 -- USE:
 -- left_down, right_up = Process_Mouse_Wheel_Direction(val, mousewheel_reverse)
+
 
 
 function Process_Mouse_Wheel_Direction2(val, mousewheel_reverse)
@@ -31402,6 +31491,7 @@ return math.abs(val) == 15 or mode == 1 -- mousewheel, when sctipt is run with a
 end
 
 
+
 function Is_Not_Relative_Mode()
 -- exclude mouse clicks or absolute mode as script trigger
 -- for scripts which need to be be run with mousewheel or MIDI message with relative scale
@@ -31414,6 +31504,7 @@ local is_new_value, scr_name, sect_ID, cmd_ID, mode, resol, val, contextstr = r.
 end
 -- USE:
 --	if Is_Not_Relative_Mode() then return r.defer(no_undo) end
+
 
 
 function format_time_given_in_sec(num_sec) -- same as reaper.format_timestr()
@@ -31429,6 +31520,7 @@ local sec_ms = math.floor(sec_ms * dec_places + 0.5) / dec_places -- round ms do
 local col = ':'
 return add_lead_zero(hrs)..col..add_lead_zero(mnt)..col..sec_ms
 end
+
 
 
 function Time_in_Sec_to_List(time_in_sec, sep) -- sep is a string of a character to be used as a separator, if ommitted comma will be used
@@ -31463,7 +31555,8 @@ local x, y = r.GetMousePosition()
 	end
 end
 Ad_Hoc_Setting()
-return r.defer(function() do return end end) end
+return r.defer(function() end) end
+
 
 
 function Get_Lock_Settings1() -- see Get_Lock_Settings2() below which doesn't rely on SWS extension
@@ -31491,6 +31584,7 @@ return disabled, no_flags, table.unpack(t) -- 15 return values
 end
 -- GETTING OUTPUT:
 -- local disabled, no_flags, time_sel, itms_full, tr_env, proj_mrk, rgn, time_sig_mrk, itm_horiz_move, itm_vert_move, itm_edges, itm_fade_vol_hand, loop_pts, take_env, stretch_mrk = Get_Lock_Settings1()
+
 
 
 function Get_Lock_Settings2()
@@ -32471,15 +32565,15 @@ end
 
 function Display_VK_code()
 -- https://forum.cockos.com/showpost.php?p=2854204
-local keyState = reaper.JS_VKeys_GetState(0)
+local keyState = r.JS_VKeys_GetState(0)
 	for i = 1, 255 do
 		if keyState:byte(i) ~= 0 then
-		reaper.ClearConsole()
-		reaper.ShowConsoleMsg("Key Code: " .. i..'\n')
+		r.ClearConsole()
+		r.ShowConsoleMsg("Key Code: " .. i..'\n')
 		end
 	end
 -- Re-run the script to continuously check for key presses
-reaper.defer(Display_VK_code)
+r.defer(Display_VK_code)
 end
 
 
@@ -32902,6 +32996,7 @@ local i = 1
 end
 
 
+
 function get_var_value(var_name)
 -- https://www.lua.org/pil/23.1.2.html
 -- First, we try a local variable. If there is more than one variable
@@ -32920,26 +33015,74 @@ function get_var_value(var_name)
 -- try local variables
 local i = 1
 	while true do
+-- OR
+-- repeat
 	local n, v = debug.getlocal(2, i) -- 2 is stack level, level of the function which called get_var_value()
 		if not n then break end
 		if n == var_name then return v end
 	i = i + 1
 	end
+-- OR
+-- until not n
 
 -- https://www.gammon.com.au/mushclient/doc/lua/debug.getinfo.html
 -- not exited above with the value, try upvalues
-local func = debug.getinfo(2, 'f').func -- 2 is stack level, function which called get_var_value(), stored as func
+local func = debug.getinfo(2, 'f').func -- 2 is stack level, level of the function which called get_var_value(), stored as func
 i = 1
 	while true do
+-- OR
+-- repeat
 	local n, v = debug.getupvalue(func, i)
-	if not n then break end
+		if not n then break end
 	if n == var_name then return v end
 	i = i + 1
 	end
+-- OR
+-- until not n
 
 -- not found; get global
 return _G[var_name] -- OR _ENV[var_name]
 end
+
+
+
+function script_called_via_require(...)
+
+local modname = ... -- In Lua 5.1 through 5.4, require passes the module name (and sometimes the file path) as varargs (...) to the loaded chunk
+	if type(modname) ~= 'string' then return end
+
+-- while require is actively executing a module, 
+-- Lua sets package.loaded[modname] to a temporary sentinel value —
+-- typically true or userdata — to prevent circular dependency loops, 
+-- if run directly via lua script.lua rather than via require, 
+-- package.loaded[arg[1]] will almost certainly be nil 
+-- unless someone passed a loaded module name as the first CLI argument
+	if package.loaded[modname] then return 1 end
+	
+-- to make evaluation completely immune to coincidental CLI arguments, 
+-- check with debug.getinfo
+-- inspecting the caller of the current chunk (level 2 or 3 depending on wrapper),
+-- when called via require the C function 'require' is on the call stack
+local level = 1 -- starting from the level of this function, level 0 is debug.getinfo itself
+	repeat
+	local info = debug.getinfo(level, 'f') -- ref https://www.lua.org/pil/23.1.html
+		if not info then break
+		elseif info.func == require then return 1 
+		end
+	level = level+1
+	until not info
+
+end
+-- USE: if not script_called_via_require(...) then --[[MAIN CODE]] end --[[followed by module code and table return]] 
+--[[
+-- USE OF THE SCRIPT AS MODULE OF ITSELF VIA require WITHOUT THE ABOVE FUNCTION
+local modname = ...
+package.path = path:match('.+[\\/]') .. '?.lua'
+local t = type(modname) ~= 'string' and not package.loaded[modname] and require('module') -- OR require 'module' // only call require when it's not been called yet which prevents endless loop and stack overflow
+	if t then
+	-- MAIN CODE
+	end	
+--]]
 
 
 
@@ -34108,6 +34251,8 @@ S T R I N G S
 	wrap_text
 	Text_Wrap
 	numerate_instances
+	keep_only_last_substring_instance
+	remove_substr_at_indices
 	sanitize_string_for_menu
 	Construct_Roman_Numerals
 
@@ -35146,6 +35291,7 @@ U T I L I T Y
 	J_Reverb_randomizer
 	get_func_environment
 	get_var_value
+	script_called_via_require
 
 
 C O N V E R S I O N S
