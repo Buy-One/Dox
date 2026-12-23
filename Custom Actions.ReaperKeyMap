@@ -665,6 +665,8 @@ ACT 1 0 "f5f9a9e5a98be14b92d57d895957c09c" "Custom: Split item at zero crossing 
 ACT 1 0 "65250ce8b5cb1f4d812765db1126e290" "Custom: Split item(s) at edit cursor on slelected track(s)" _XENAKIOS_SELITEMSUNDEDCURSELTX 40757 40289
 ACT 1 0 "9405ecc299e8704bae86f43e1011770b" "Custom: Split items at project markers (no crossfades)" _SWS_SAVEXFD 41119 40931 _SWS_RESTOREXFD
 ACT 1 0 "c4fbfc80d1741e449180047bcd3fe51e" "Custom: Split items at timeline grid (no crossfades)" _SWS_SAVEXFD 41119 40932 _SWS_RESTOREXFD
+ACT 1 0 "634ffaadfc8f5744a4fccd521fa0ef5c" "Custom: Split selected items at project markers and create chromatic MIDI sequence out of the splits" 40931 40773
+ACT 1 0 "a06b85a34c1d2c48b144b7501256b0de" "Custom: Split selected items at timeline grid and create chromatic MIDI sequence out of the splits" 40932 40773
 ACT 1 0 "2efc877eab1b75449322e1026aaa787b" "Custom: Split items at mouse cursor ignoring snap (modifiable by changing the split action)" 2022 1157 2013 1157 42575 2013 1157
 ACT 1 0 "3673420aeadd5640ac558d2f788a2aa2" "Custom: Split items at mouse cursor ignoring snap (modifiable by changing the split action) -- using edit cursor" 40514 40757
 ACT 1 0 "470f8ba701f8b84194c1818e3df43921" "Custom: Split items selected on the same track at take markers (only with dialogue to continue)" 2001 41173 42394 40759 2002
