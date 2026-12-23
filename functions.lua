@@ -160,24 +160,32 @@ r.Undo_EndBlock(r.Undo_CanUndo2(0) or '', -1) -- prevent display of the generic 
 
 
 function Force_MIDI_Undo_Point1(take)
+-- take arg is optional;
 -- a trick shared by juliansader to force MIDI API to register undo point; Undo_OnStateChange() works too but with native actions it may create extra undo points, therefore Undo_Begin/EndBlock() functions must stay
 -- https://forum.cockos.com/showpost.php?p=1925555
 -- since build 7.78 the regular undo should work properly with MIDI
-local item = take and r.GetMediaItemTake_Item(take) or r.GetMediaItemTake_Item(r.MIDIEditor_GetTake(r.MIDIEditor_GetActive()))
---r.SetMediaItemSelected(item, false)
---r.SetMediaItemSelected(item, true)
-local is_item_sel = r.IsMediaItemSelected(item)
-r.SetMediaItemSelected(item, not is_item_sel)
-r.SetMediaItemSelected(item, is_item_sel)
+	if tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.78 then
+	local item = take and r.GetMediaItemTake_Item(take) 
+	or r.GetMediaItemTake_Item(r.MIDIEditor_GetTake(r.MIDIEditor_GetActive()))
+	--r.SetMediaItemSelected(item, false)
+	--r.SetMediaItemSelected(item, true)
+	local is_item_sel = r.IsMediaItemSelected(item)
+	r.SetMediaItemSelected(item, not is_item_sel)
+	r.SetMediaItemSelected(item, is_item_sel)
+	end
 end
 
 
 function Force_MIDI_Undo_Point2(take) -- may or may not work, the above version is more reliable
+-- take arg is optional;
 -- https://forum.cockos.com/showpost.php?p=1925555
 -- since build 7.78 the regular undo should work properly with MIDI
-local item = r.GetMediaItemTake_Item(take)
-local tr = r.GetMediaItemTrack(item)
-r.MarkTrackItemsDirty(tr, item)
+	if tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.78 then
+	local item = take and r.GetMediaItemTake_Item(take) 
+	or r.GetMediaItemTake_Item(r.MIDIEditor_GetTake(r.MIDIEditor_GetActive()))
+	local tr = r.GetMediaItemTrack(item)
+	r.MarkTrackItemsDirty(tr, item)
+	end
 end
 
 
@@ -480,8 +488,8 @@ end
 function round(num, idp) -- idp = number of decimal places, 0 means rounding to integer
 -- http://lua-users.org/wiki/SimpleRound
 -- round to N decimal places
-  local mult = 10^(idp or 0)
-  return math.floor(num * mult + 0.5) / mult
+local mult = 10^(idp or 0)
+return math.floor(num * mult + 0.5) / mult
 end
 
 
@@ -3632,25 +3640,38 @@ end
 
 
 function Force_MIDI_Undo_Point1(take)
+-- take arg is optional;
 -- a trick shared by juliansader to force MIDI API to register undo point; Undo_OnStateChange() works too but with native actions it may create extra undo points, therefore Undo_Begin/EndBlock() functions must stay
 -- https://forum.cockos.com/showpost.php?p=1925555
-local item = take and r.GetMediaItemTake_Item(take) or r.GetMediaItemTake_Item(r.MIDIEditor_GetTake(r.MIDIEditor_GetActive()))
---r.SetMediaItemSelected(item, false)
---r.SetMediaItemSelected(item, true)
-local is_item_sel = r.IsMediaItemSelected(item)
-r.SetMediaItemSelected(item, not is_item_sel)
-r.SetMediaItemSelected(item, is_item_sel)
+-- since build 7.78 the regular undo should work properly with MIDI
+	if tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.78 then
+	local item = take and r.GetMediaItemTake_Item(take) 
+	or r.GetMediaItemTake_Item(r.MIDIEditor_GetTake(r.MIDIEditor_GetActive()))
+	--r.SetMediaItemSelected(item, false)
+	--r.SetMediaItemSelected(item, true)
+	local is_item_sel = r.IsMediaItemSelected(item)
+	r.SetMediaItemSelected(item, not is_item_sel)
+	r.SetMediaItemSelected(item, is_item_sel)
+	end
 end
+
 
 function Force_MIDI_Undo_Point2(take) -- may or may not work, the above version is more reliable
-local item = r.GetMediaItemTake_Item(take)
-local tr = r.GetMediaItemTrack(item)
-r.MarkTrackItemsDirty(tr, item)
+-- take arg is optional;
+-- https://forum.cockos.com/showpost.php?p=1925555
+-- since build 7.78 the regular undo should work properly with MIDI
+	if tonumber(r.GetAppVersion():match('[%d%.]+')) < 7.78 then
+	local item = take and r.GetMediaItemTake_Item(take) 
+	or r.GetMediaItemTake_Item(r.MIDIEditor_GetTake(r.MIDIEditor_GetActive()))
+	local tr = r.GetMediaItemTrack(item)
+	r.MarkTrackItemsDirty(tr, item)
+	end
 end
 
 
-function Lane_Type_To_Event_Data(ME, last_clicked_lane) -- relies on Error_Tooltip() for error message
--- further implementation see in Insert or edit MIDI event at edit cursor.lua
+function Lane_Type_To_Event_Data(ME, last_clicked_lane) 
+-- relies on Error_Tooltip() for error message
+-- further implementation see in 'Insert or edit MIDI event at edit cursor.lua'
 local ME = not ME and r.MIDIEditor_GetActive()
 local last_clicked_lane = last_clicked_lane or r.MIDIEditor_GetSetting_int(ME, 'last_clicked_cc_lane')
 
@@ -5531,7 +5552,7 @@ function StoreSelectedObjects() -- CAN BE COMBINED INTO A SINGLE FUNCTION WITH T
 -- REAPER devs don't recommend using CountSelectedMediaItems()
 -- and GetSelectedMediaItem in favor of CountMediaItems()
 -- and IsMediaItemSelected() instead
--- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+-- https://forum.cockos.com/showthread.php?p=2807092
 local sel_itms_cnt = r.CountSelectedMediaItems(0)
 local itm_sel_t = {}
 	if sel_itms_cnt > 0 then
@@ -5633,7 +5654,7 @@ local t1, t2 = t1, t2
 	-- REAPER devs don't recommend using CountSelectedMediaItems()
 	-- and GetSelectedMediaItem in favor of CountMediaItems()
 	-- and IsMediaItemSelected() instead
-	-- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+	-- https://forum.cockos.com/showthread.php?p=2807092
 	local sel_itms_cnt = r.CountSelectedMediaItems(0)
 		if sel_itms_cnt > 0 then
 		t1 = {}
@@ -5761,7 +5782,7 @@ function Re_Store_Selected_Items1(t, keep_last_selected)
 	-- REAPER devs don't recommend using CountSelectedMediaItems()
 	-- and GetSelectedMediaItem in favor of CountMediaItems()
 	-- and IsMediaItemSelected() instead
-	-- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+	-- https://forum.cockos.com/showthread.php?p=2807092
 	local sel_itms_cnt = r.CountSelectedMediaItems(0)
 		if sel_itms_cnt > 0 then
 		local t = {}
@@ -5798,6 +5819,10 @@ function Re_Store_Selected_Items2(t, keep_last_selected)
 
 	if not t then
 	local t = {}
+	-- REAPER devs don't recommend using CountSelectedMediaItems()
+	-- and GetSelectedMediaItem in favor of CountMediaItems()
+	-- and IsMediaItemSelected() instead
+	-- https://forum.cockos.com/showthread.php?p=2807092
 		for i=0, r.CountMediaItems(0)-1 do
 		local item = r.GetMediaItem(0,i)
 			if r.IsMediaItemSelected(item) then
@@ -5831,7 +5856,7 @@ function re_store_obj_selection(t1, t2)
 		-- REAPER devs don't recommend using CountSelectedMediaItems()
 		-- and GetSelectedMediaItem in favor of CountMediaItems()
 		-- and IsMediaItemSelected() instead
-		-- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+		-- https://forum.cockos.com/showthread.php?p=2807092
 		t2[#t2+1] = r.GetSelectedMediaItem(0,i)
 		end
 	return #t1 > 0 and t1, #t2 > 0 and t2
@@ -5854,6 +5879,7 @@ end
 
 
 --========================= (R E) S T O R E   E N D ============================
+
 
 --========================= O B J E C T S ============================
 
@@ -7840,6 +7866,10 @@ function Get_Last_Touched_Fixed_Item_Lane()
 	-- because the table isn't indexed and 'if #t > 0 then' won't work
 		if not t then
 		local t = {}
+		-- REAPER devs don't recommend using CountSelectedMediaItems()
+		-- and GetSelectedMediaItem in favor of CountMediaItems()
+		-- and IsMediaItemSelected() instead
+		-- https://forum.cockos.com/showthread.php?p=2807092
 			for i=0, r.CountMediaItems(0)-1 do
 			local item = r.GetMediaItem(0,i)
 				if r.IsMediaItemSelected(item) then
@@ -11549,7 +11579,7 @@ function GetFocusedFX2() -- complemented with GetMonFXProps() to get Mon FX in b
 
 		if obj then
 		local GetFXName, GetFXGUID, GetIOSize, GetNamedConfigParm, GetEnabled, GetOffline = table.unpack(take and {r.TakeFX_GetFXName, r.TakeFX_GetFXGUID, r.TakeFX_GetIOSize, r.TakeFX_GetNamedConfigParm, r.TakeFX_GetEnabled, r.TakeFX_GetOffline}
-		or tr and {r.TrackFX_GetFXName, r.TrackFX_GetFXGUID, r.TrackFX_GetIOSize, r.TrackFX_GetNamedConfigParm, r.TrackFX_GetEnabled, r.TrackFX_GetOffline}) -- take is first to prevent false positive because when take valid track valud as well
+		or tr and {r.TrackFX_GetFXName, r.TrackFX_GetFXGUID, r.TrackFX_GetIOSize, r.TrackFX_GetNamedConfigParm, r.TrackFX_GetEnabled, r.TrackFX_GetOffline}) -- take is first to prevent false positive because when take valid track valid as well
 		local fx_alias, fx_GUID = select(2, GetFXName(obj, fx_num)), GetFXGUID(obj, fx_num)
 		local fx_name = fx_alias
 		-- in builds older than 6.31 fx_name return value will be indentical to fx_alias
@@ -11578,7 +11608,7 @@ function GetFocusedFX2() -- complemented with GetMonFXProps() to get Mon FX in b
 
 		if obj then
 		local GetFXName, GetFXGUID, GetIOSize, GetNamedConfigParm, GetEnabled, GetOffline = table.unpack(take and {r.TakeFX_GetFXName, r.TakeFX_GetFXGUID, r.TakeFX_GetIOSize, r.TakeFX_GetNamedConfigParm, r.TakeFX_GetEnabled, r.TakeFX_GetOffline}
-		or tr and {r.TrackFX_GetFXName, r.TrackFX_GetFXGUID, r.TrackFX_GetIOSize, r.TrackFX_GetNamedConfigParm, r.TrackFX_GetEnabled, r.TrackFX_GetOffline}) -- take is first to prevent false positive because when take valid track valud as well
+		or tr and {r.TrackFX_GetFXName, r.TrackFX_GetFXGUID, r.TrackFX_GetIOSize, r.TrackFX_GetNamedConfigParm, r.TrackFX_GetEnabled, r.TrackFX_GetOffline}) -- take is first to prevent false positive because when take valid track valid as well
 		local fx_alias, fx_GUID, is_cont = select(2, GetFXName(obj, fx_num)), GetFXGUID(obj, fx_num), GetIOSize(obj, fx_num) == 8
 		local ret, fx_name = GetNamedConfigParm(obj, fx_num, 'fx_name')
 		-- comment out the following 2 lines if plugin architecture prefix is required in the returned name
@@ -12355,7 +12385,7 @@ end
 
 
 
-function GetLastTouchedFX1() -- means last even if no longer focused // Mon FX aren't supported by the API function
+function GetLastTouchedFX1() -- means last even if no longer focused // Mon FX aren't supported by the API function in builds older than 7
 -- Returns true if the last touched FX parameter is valid, false otherwise.
 -- Always returns true as long as FX was touched at least once during a session and that FX is still present, unless the edit cursor is over an item or a TCP
 -- To make RS5k last touched its parameter must be changed whereas in plugins with sliders a touch of a slider siffices,
@@ -12363,21 +12393,82 @@ function GetLastTouchedFX1() -- means last even if no longer focused // Mon FX a
 --The low word of tracknumber is the 1-based track index -- 0 means the master track, 1 means track 1, etc. If the high word of tracknumber is nonzero, it refers to the 1-based item index (1 is the first item on the track, etc). For track FX, the low 24 bits of fxnumber refer to the FX index in the chain, and if the next 8 bits are 01, then the FX is record FX. For item FX, the low word defines the FX index in the chain, and the high word defines the take number.
 -- https://stackoverflow.com/questions/10493411/what-is-bit-masking
 -- hight word is 16 bits on the left, low word is 16 bits on the right
-local is_last_touched, src_track_num, src_fx_num, src_param_num = r.GetLastTouchedFX() -- doesn't support Mon FX
-local track_num = src_track_num&0xFFFF -- low word (16 bits out of 32) masked by 0xFFFF = 1111111111111111 (16 set bits) in binary; 0 master, > 0 regular
-local tr = track_num == 0 and r.GetMasterTrack(0) or r.GetTrack(0,track_num-1)
-local item_num = src_track_num>>16 -- high word (16 bits out of 32) right shifted; item in track, 1 based
-local item = item_num >= 1 and r.GetTrackMediaItem(tr, item_num-1)
-local fx_num_tr = src_fx_num&0xFFFFFF -- low 24 bits (out of 32) masked by 0xFFFFFF = 111111111111111111111111 (24 set bits) in binary, fx idx
-local is_input_fx = src_fx_num>>24 == 1 -- right shift by 24 bits to only leave 8 high bits intact
-local fx_num_take = src_fx_num&0xFFFF -- low word (16 bits out of 32) masked as above // 0 based
-local fx_num = item and src_fx_num&0xFFFF or is_input_fx and fx_num_tr+0x1000000 or fx_num_tr -- unlike in GetFocusedFX() input/Mon fx index isn't returned directly and must be calculated
-local take_num = item and src_fx_num>>16 -- high word (16 bits out of 32) right shifted as above // 0 based
-local take = item and r.GetTake(item, take_num)
-return is_last_touched, track_num-1, tr, item_num-1, item, take_num, take, fx_num, src_param_num -- indices are 0 based; track_num = -1 means Master; item_num = -1 or take_num or take = false means not take FX
+
+local build = tonumber(r.GetAppVersion():match('[%d%.]+'))
+	
+	if build < 7 then
+	local is_last_touched, tr_num, src_fx_num, parm_num = r.GetLastTouchedFX() -- doesn't support Mon FX
+	local track_num = tr_num&0xFFFF -- low word (16 bits out of 32) masked by 0xFFFF = 1111111111111111 (16 set bits) in binary; 0 master, > 0 regular
+	local tr = tr_num == 0 and r.GetMasterTrack(0) or r.GetTrack(0,tr_num-1)
+	local itm_num = tr_num>>16 -- high word (16 bits out of 32) right shifted; item in track, 1 based
+	local item = itm_num >= 1 and r.GetTrackMediaItem(tr, itm_num-1)
+	local fx_num_tr = src_fx_num&0xFFFFFF -- low 24 bits (out of 32) masked by 0xFFFFFF = 111111111111111111111111 (24 set bits) in binary, fx idx
+	local is_input_fx = src_fx_num>>24 == 1 -- right shift by 24 bits to only leave 8 high bits intact
+	local fx_num_take = src_fx_num&0xFFFF -- low word (16 bits out of 32) masked as above // 0 based
+	local fx_num = item and src_fx_num&0xFFFF or is_input_fx and fx_num_tr+0x1000000 or fx_num_tr -- unlike in GetFocusedFX() input/Mon fx index isn't returned directly and must be calculated
+	local take_num = item and src_fx_num>>16 -- high word (16 bits out of 32) right shifted as above // 0 based
+	local take = item and r.GetTake(item, take_num)
+	
+	local obj = take or tr -- take takes precedence to prevent false positive because when take is valid track is valid as well
+
+		if obj then
+		local GetFXName, GetParmName, GetParmIdent, GetFXGUID, GetIOSize, GetNamedConfigParm, GetEnabled, GetOffline = 
+		table.unpack(take and {r.TakeFX_GetFXName, r.TakeFX_GetParamName, r.TakeFX_GetParamIdent, r.TakeFX_GetFXGUID, r.TakeFX_GetIOSize, r.TakeFX_GetNamedConfigParm, r.TakeFX_GetEnabled, r.TakeFX_GetOffline}
+		or tr and {r.TrackFX_GetFXName, r.TrackFX_GetParamName, r.TrackFX_GetParamIdent, r.TrackFX_GetFXGUID, r.TrackFX_GetIOSize, r.TrackFX_GetNamedConfigParm, r.TrackFX_GetEnabled, r.TrackFX_GetOffline}) -- take is first to prevent false positive because when take valid track valid as well
+		local fx_alias, fx_GUID = select(2, GetFXName(obj, fx_num)), GetFXGUID(obj, fx_num)
+		local ret, parm_name = GetParmName(obj, fx_num, parm_num)
+		local fx_name = fx_alias		
+		local parm_ident
+		-- in builds older than 6.31 fx_name return value will be indentical to fx_alias
+			if build >= 6.31 then
+			local ret
+			ret, fx_name = GetNamedConfigParm(obj, fx_num, 'fx_name')
+			-- comment out the following 2 lines if plugin architecture prefix is required in the returned name
+			fx_name = fx_name:match('^JS:') and fx_name:match('JS: (.+) %[') -- excluding path
+			or fx_name:match('^[VSTAUCLPDXi3]+:') and fx_name:match(': (.+)') or fx_name -- if Video processor
+			ret, parm_ident = GetParmIdent(obj, fx_num, parm_num)
+			end
+			
+		local bypassed = not GetEnabled(obj, fx_num)
+		local offline = GetOffline(obj, fx_num)
+		local input_fx = fx_num >= 0x1000000
+	
+		return is_last_touched, tr_num-1, tr, itm_num-1, item, take_num, take, fx_num, nil, fx_alias, fx_name, fx_GUID, 	 bypassed, offline, input_fx, nil, nil, parm_num, parm_name, parm_ident -- tr_num = -1 means Master; // indices are 0 based; track_num = -1 means Master; item_num = -1 or take_num or take = false means not take FX; nils are monitoring fx return value placeholder because these aren't supported by GetLastTouchedFX(), cont_fx boolean and is_cont booleans because fx containers aren't supported before v7.0
+		
+		end
+	
+	else
+	
+	local retval, tr_num, itm_num, take_num, fx_num, parm_num = r.GetTouchedOrFocusedFX(0) -- 0 last touched parm // supports Monitoring FX and FX inside containers, container itself can also be focused
+	local tr = tr_num > -1 and r.GetTrack(0, tr_num) or retval and r.GetMasterTrack(0) -- Master track is valid when retval is true, tr_num in this case is -1
+	local item = tr and r.GetTrackMediaItem(tr, itm_num)
+	local take = item and r.GetTake(item, take_num)
+	local obj = take or tr -- take takes precedence to prevent false positive because when take is valid track is valid as well
+		
+		if obj then
+		local GetFXName, GetParmName, GetParmIdent, GetFXGUID, GetIOSize, GetNamedConfigParm, GetEnabled, GetOffline = 
+		table.unpack(take and {r.TakeFX_GetFXName, r.TakeFX_GetParamName, r.TakeFX_GetParamIdent, r.TakeFX_GetFXGUID, r.TakeFX_GetIOSize, r.TakeFX_GetNamedConfigParm, r.TakeFX_GetEnabled, r.TakeFX_GetOffline}
+		or tr and {r.TrackFX_GetFXName, r.TrackFX_GetParamName, r.TrackFX_GetParamIdent, r.TrackFX_GetFXGUID, r.TrackFX_GetIOSize, r.TrackFX_GetNamedConfigParm, r.TrackFX_GetEnabled, r.TrackFX_GetOffline}) -- take is first to prevent false positive because when take valid track valid as well
+		local fx_alias, fx_GUID, is_cont = select(2, GetFXName(obj, fx_num)), GetFXGUID(obj, fx_num), GetIOSize(obj, fx_num) == 8
+		local ret, fx_name = GetNamedConfigParm(obj, fx_num, 'fx_name')
+		-- comment out the following 2 lines if plugin architecture prefix is required in the returned name
+		fx_name = fx_name:match('^JS:') and fx_name:match('JS: (.+) %[') -- excluding path
+		or fx_name:match('^[VSTAUCLPDXi3]+:') and fx_name:match(': (.+)') or fx_name -- if Video processor or Container
+		local ret, parm_name = GetParmName(obj, fx_num, parm_num)
+		local ret, parm_ident = GetParmIdent(obj, fx_num, parm_num)
+
+		local input_fx = fx_num >= 0x1000000 and fx_num <= 0x2000000 or fx_num-0x2000000 >= 0x1000000 -- or 16777216 instead of 0x1000000 and 33554432 instead of 0x2000000 // TrackFX_GetRecChainVisible() gives false positives because it's valid regardless of the window being focused
+		local cont_fx = fx_num >= 33554432 -- or fx_num >= 0x2000000
+		local mon_fx = retval and tr_num == -1 and input_fx
+		local bypassed = not GetEnabled(obj, fx_num)
+		local offline = GetOffline(obj, fx_num)
+
+		return retval, tr_num, tr, itm_num, item, take_num, take, fx_num, mon_fx, fx_alias, fx_name, fx_GUID, bypassed, offline, input_fx, cont_fx, is_cont, parm_num, parm_name, parm_ident -- tr_num = -1 means Master
+		end
+	end	
 end
 -- EXAMPLE:
--- is_last_touched, track_num, tr, item_num, item, take_num, take, fx_num, parm_num = GetLastTouchedFX()
+-- is_last_touched, tr_num, tr, itm_num, item, take_num, take, fx_num, mon_fx, fx_alias, fx_name, fx_GUID, bypassed, offline, input_fx, cont_fx, is_cont, parm_num, parm_name, parm_ident = GetLastTouchedFX1()
 
 
 
@@ -13748,7 +13839,7 @@ local GetIOSize, GetNamedConfigParm, GetNumParams, GetFXName, GetParamName =
 table.unpack(take and {r.TakeFX_GetIOSize, r.TakeFX_GetNamedConfigParm,
 r.TakeFX_GetNumParams, r.TakeFX_GetFXName, r.TakeFX_GetParamName}
 or tr and {r.TrackFX_GetIOSize, r.TrackFX_GetNamedConfigParm, r.TrackFX_GetNumParams,
-r.TrackFX_GetFXName, r.TrackFX_GetParamName}) -- take is first to prevent false positive because when take valid track valud as well
+r.TrackFX_GetFXName, r.TrackFX_GetParamName}) -- take is first to prevent false positive because when take valid track valid as well
 	if GetIOSize and GetIOSize(obj, cont_idx) ~= 8 then return end -- not container
 
 -- container built-in parameters (Bypass, Wet, Delta) follow all mapped parameters, i.e. 3 very last
@@ -14590,10 +14681,10 @@ end
 
 
 
-function Validate_FX_Identity(obj, fx_idx, fx_name, parm_t, parm_ident_t, TAG)
--- since v7 r.EnumInstalledFX() can be used to retrieve the name
--- listed in the FX browser and a unique identifier independent
--- of the name in case changed but the identifier must of course be known in advance
+function Validate_FX_Identity(obj, fx_idx, fx_name, parm_t, parm_ident_t, arch, TAG)
+-- r.EnumInstalledFX() added in v7 cannot be used to reliably validade plugin identity
+-- because its ident return value is plugin's file absolute installation path 
+-- rather than some kind of immutable identifier, even for reaplugs;
 -- the function is based on Get_FX_Parm_Orig_Name_s() above
 -- in case it's been aliased by the user;
 -- obj is track or take;
@@ -14603,10 +14694,14 @@ function Validate_FX_Identity(obj, fx_idx, fx_name, parm_t, parm_ident_t, TAG)
 -- parm_ident_t is a table indexed by param indices whose fields hold
 -- corresponding param string identifiers, supported since build 6.37+
 -- parm_t and parm_ident_t must be of the same length and have the same order of parameters;
+-- arc is string, plugin architecture, i.e. 'DX','LV2','JSFX','VST','AU','Video processor','CLAP', 
+-- optional, if valid, relies on Get_FX_Type() function;
 -- TAG is a user TAG added to FX name in the FX chain
--- to mark it as a target for script, optional
+-- to mark it as a target for script, optional;
 -- works with builds 6.37+
 -- relies on Esc() function
+
+	if arch and Get_FX_Type and Get_FX_Type(obj, fx_idx) ~= arch then return end
 
 local tr, take = r.ValidatePtr(obj, 'MediaTrack*'), r.ValidatePtr(obj, 'MediaItem_Take*')
 local GetFXName, GetConfig, CopyFX, GetParmCount, GetParamName, GetParamIdent =
@@ -14634,94 +14729,36 @@ local retval, orig_fx_name
 	end
 
 -- if validation by the original name failed or wasn't supported
--- validate using parameter names and identifiers
-
-local validated
+-- validate using parameter identifiers if supported or names
+local validated = 1
 	if build_6_37 and parm_ident_t then
 		for idx, ident in pairs(parm_ident_t) do
 		local retval, parm_ident = GetParamIdent(obj, fx_idx, idx)
-			if not parm_ident:match(Esc(ident)) then return end -- using string.match because returned identifiers incluse param index, i.e. 1:_identifier, while the table fed as argument doesn't
+			if not parm_ident:match(Esc(ident)) then validated = nil break end -- using string.match because returned identifiers incluse param index, i.e. 1:_identifier, while the table fed as parm_ident_t argument doesn't
 		end
-	validated = 1
-	end
-	if validated then return true
 	elseif parm_t then
 		for idx, name in pairs(parm_t) do
 		local retval, parm_name = GetParamName(obj, fx_idx, idx, '')
-			if name ~= parm_name then return end
+			if name ~= parm_name then validated = nil break end
 		end
-	validated = 1
 	end
+	
+	if validated then return 1 end
 
-	if validated then return true end
-
--- if validation by parameter identifiers cound't be performed
--- due to build being older than 6.37
--- and validation by parameter names failed due to their aliasing
--- add fresh fx instance by name to a temp track and compare names of random parameters
--- collected from the source fx to those of the fresh fx instance on the temp track,
--- in builds older than 6.37 the evaluation isn't reliable
--- by 100% because some parameter names in the source fx may be aliased
--- and won't match the expected names
+-- in builds 6.37+ and valid parm_ident_t argument the validation will have succeed before this srage,
+-- but if it has failed without a valid parm_ident_t argument, there's possibility 
+-- that not only the fx parameters were aliased but the plugin name was changed in the fx browser, 
+-- in which case collate parm names in the clean instance of the fx loaded from the fx browser in builds 6.37+
+-- using the retrieved original name even if changed
 r.PreventUIRefresh(1)
 r.InsertTrackAtIndex(r.GetNumTracks(), false) -- wantDefaults false; insert new track at end of track list and hide it; action 40702 'Track: Insert new track at end of track list' creates undo point hence unsuitable
 local temp_track = r.GetTrack(0,r.CountTracks(0)-1)
 r.SetMediaTrackInfo_Value(temp_track, 'B_SHOWINMIXER', 0) -- hide in Mixer
 r.SetMediaTrackInfo_Value(temp_track, 'B_SHOWINTCP', 0) -- hide in Arrange
-CopyFX(obj, fx_idx, temp_track, 0, false) -- is_move false
 
-validated = 1
+local validated = 1
 
-local src_parm_cnt = GetParmCount(obj, fx_idx)
-local tmp_parm_cnt = r.TrackFX_GetNumParams(temp_track, 0) -- 0 temp fx index
-
-	if src_parm_cnt ~= tmp_parm_cnt then
-	validated = nil
-	else
-	parm_t, parm_ident_t = {}, {}
-	math.randomseed(math.floor(r.time_precise()*1000))
-	local count = src_parm_cnt > 5 and 6 or src_parm_cnt -- look for 6 param names as long as the param count allows that, 6 is more reliable than 3 or 4 because random number may repeat which will reduce the number of options
-		for i=1, count do
-		-- collect parameter data from the source fx
-		local ident
-		local rnd = math.random(1, src_parm_cnt)-1 -- math.random range must start from 1
-		local ret, parm_name = GetParamName(obj, fx_idx, rnd, '')
-			if build_6_37 then
-			ret, ident = r.TrackFX_GetParamIdent(obj, fx_idx, rnd)
-			end
-		local stock = parm_name == 'Bypass' or parm_name == 'Wet' or build_6_37 and parm_name == 'Delta' -- excluding 3 stock parameters because they're not unique to a plugin
-			if parm_t[rnd] or parm_ident_t[rnd] or stock then -- prevent storing the same param several times if math.random generates the same number, and storing stock params
-				repeat
-				rnd = math.random(1, src_parm_cnt)-1
-				ret, parm_name = GetParamName(obj, fx_idx, rnd, '')
-				until not parm_t[rnd] and not parm_ident_t[rnd]
-				and parm_name ~= 'Bypass' and parm_name ~= 'Wet'
-				and (not build_6_37 or parm_name ~= 'Delta')
-			end
-		parm_t[rnd], parm_ident_t[rnd] = parm_name, ident -- store
-		end
-		-- compare collected parameter data with temp fx parameters
-		for parm_idx, name in pairs(parm_t) do
-		local ident
-		local retval, parm_name = r.TrackFX_GetParamName(temp_track, 0, parm_idx, '') -- fx_idx 0
-			if build_6_37 then
-			retval, ident = r.TrackFX_GetParamIdent(temp_track, 0, parm_idx)
-			end
-			if name ~= parm_name or parm_ident_t[parm_idx] and parm_ident_t[parm_idx] ~= ident then
-			-- break rather than return to allow deletion of the temp track
-			-- before returning the value
-			validated = nil break
-			end
-		end
-	end
-
-
---[[ -- THIS IS REDUNDANT SINCE IN BUILDS 6.37+ VALIDATION WILL SUCCEED THROUGH FX_GetNamedConfigParm()
-	  -- WHILE IN OLDER BUILDS FX CANNOT BE RELIABLY LOADED FROM BROWSER WITH FX_AddByName()
-	  -- TO CONTINUE COMPARING THEIR PARAMETERS
--- if name_match ends up being false there's possibility that the parameters have been aliased
--- in which case collate parm names in the clean instance of the fx loaded from the fx browser in builds 6.37+
-	if parm_t and not name_match and build_6_37 then
+	if build_6_37 and parm_t then
 	-- delete fx instance copied in the previous routine to the temp track
 	r.TrackFX_Delete(temp_track, 0)
 	-- use fx name displayed in fx browser
@@ -14739,11 +14776,65 @@ local tmp_parm_cnt = r.TrackFX_GetNumParams(temp_track, 0) -- 0 temp fx index
 			if parm_t[i] and parm_t[i] ~= parm_name then
 			-- break rather than return to allow deletion of the temp track
 			-- before returning the value
-			name_match = false break
+			validated = nil break
 			end
 		end
+	elseif parm_t then	
+	-- if validation by parameter identifiers cound't be performed
+	-- due to build being older than 6.37
+	-- and validation by parameter names failed due to their aliasing
+	-- add fresh fx instance by name to a temp track and compare names of random parameters
+	-- collected from the source fx to those of the fresh fx instance on the temp track,
+	-- in builds older than 6.37 the evaluation isn't reliable
+	-- by 100% because some parameter names in the source fx may be aliased
+	-- and won't match the expected names	
+		
+	CopyFX(obj, fx_idx, temp_track, 0, false) -- is_move false
+
+	local src_parm_cnt = GetParmCount(obj, fx_idx)
+	local tmp_parm_cnt = r.TrackFX_GetNumParams(temp_track, 0) -- 0 temp fx index
+
+		if src_parm_cnt ~= tmp_parm_cnt then
+		validated = nil
+		else
+		parm_t, parm_ident_t = {}, {}
+		math.randomseed(math.floor(r.time_precise()*1000))
+		local count = src_parm_cnt > 5 and 6 or src_parm_cnt -- look for 6 param names as long as the param count allows that, 6 is more reliable than 3 or 4 because random number may repeat which will reduce the number of options
+			for i=1, count do
+			-- collect parameter data from the source fx
+			local ident
+			local rnd = math.random(1, src_parm_cnt)-1 -- math.random range must start from 1
+			local ret, parm_name = GetParamName(obj, fx_idx, rnd, '')
+				if build_6_37 then
+				ret, ident = r.TrackFX_GetParamIdent(obj, fx_idx, rnd)
+				end
+			local stock = parm_name == 'Bypass' or parm_name == 'Wet' or build_6_37 and parm_name == 'Delta' -- excluding 3 stock parameters because they're not unique to a plugin
+				if parm_t[rnd] or parm_ident_t[rnd] or stock then -- prevent storing the same param several times if math.random generates the same number, and storing stock params
+					repeat
+					rnd = math.random(1, src_parm_cnt)-1
+					ret, parm_name = GetParamName(obj, fx_idx, rnd, '')
+					until not parm_t[rnd] and not parm_ident_t[rnd]
+					and parm_name ~= 'Bypass' and parm_name ~= 'Wet'
+					and (not build_6_37 or parm_name ~= 'Delta')
+				end
+			parm_t[rnd], parm_ident_t[rnd] = parm_name, ident -- store
+			end
+			-- compare collected parameter data with temp fx parameters
+			for parm_idx, name in pairs(parm_t) do
+			local ident
+			local retval, parm_name = r.TrackFX_GetParamName(temp_track, 0, parm_idx, '') -- fx_idx 0
+				if build_6_37 then
+				retval, ident = r.TrackFX_GetParamIdent(temp_track, 0, parm_idx)
+				end
+				if name ~= parm_name or parm_ident_t[parm_idx] and parm_ident_t[parm_idx] ~= ident then
+				-- break rather than return to allow deletion of the temp track
+				-- before returning the value
+				validated = nil break
+				end
+			end
+		end
+		
 	end
-]]
 
 r.DeleteTrack(temp_track)
 r.PreventUIRefresh(-1)
@@ -15958,7 +16049,7 @@ local tr_init
 -- REAPER devs don't recommend using CountSelectedMediaItems()
 -- and GetSelectedMediaItem in favor of CountMediaItems()
 -- and IsMediaItemSelected() instead
--- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+-- https://forum.cockos.com/showthread.php?p=2807092
 local fin = t and #t or r.CountSelectedMediaItems(0)
 	for i = 1, fin do
 	local itm = t and t[i] or r.GetSelectedMediaItem(0,i-1)
@@ -16341,7 +16432,7 @@ local last_end = math.huge*-1 -- when duplicating rightwards we search for the l
 	-- REAPER devs don't recommend using CountSelectedMediaItems()
 	-- and GetSelectedMediaItem in favor of CountMediaItems()
 	-- and IsMediaItemSelected() instead
-	-- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+	-- https://forum.cockos.com/showthread.php?p=2807092
 	local item = r.GetSelectedMediaItem(0,i)
 	local item_pos = r.GetMediaItemInfo_Value(item, 'D_POSITION')
 	first_start = item_pos < first_start and item_pos or first_start -- get the earliest pos value amongst selected items because when copying/pasting multiple items which maintain their relative positions that's the defining value
@@ -16356,7 +16447,7 @@ function Is_Same_Items_Track() -- whether all selected items belong to the same 
 -- REAPER devs don't recommend using CountSelectedMediaItems()
 -- and GetSelectedMediaItem in favor of CountMediaItems()
 -- and IsMediaItemSelected() instead
--- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+-- https://forum.cockos.com/showthread.php?p=2807092
 local sel_itm_cnt = r.CountSelectedMediaItems(0)
 	if sel_itm_cnt > 0 then
 	local ref_tr = r.GetMediaItemTrack(r.GetSelectedMediaItem(0,0))
@@ -17050,6 +17141,18 @@ end
 
 
 
+function Get_Take_Source_Audio_File(take)
+	if take and not r.TakeIsMIDI(take) then
+	local src = r.GetMediaItemTake_Source(take) -- won't return accurate pointer for reversed source and source sections, that is those which have either 'Section' or 'Reverse' checkboxes checked in the 'Item properties' window, hence next line
+	src = r.GetMediaSourceParent(src) or src
+	local file = r.GetMediaSourceFileName(src, '')
+	-- SMPTE LTC/MTC time code generator, Click source, Video processor item return empty string as file, MIDI take returns nil
+	return file and #file > 0 and not ('PNG,JPG,JPEG'):lower():match(file:lower():match('.+%.(%w+)$')) and file
+	end
+end
+
+
+
 function Delete_Take_Src_File(take)
 -- only makes sense if one source has to be replaced by another
 r.Main_OnCommand(40440, 0) -- Item: Set selected media temporarily offline // if source file is removed before take is removed
@@ -17426,7 +17529,7 @@ local pitch_env_val = 0
 	end
 
 -- get original media source to calculate unit for convertion of item boundaries into region boundaries within RS5k
-local src = r.GetMediaItemTake_Source(take)
+local src = r.GetMediaItemTake_Source(take) -- won't return accurate pointer for reversed source and source section, that is those which have either 'Section' or 'Reverse' checkboxes checked in the 'Item properties' window, hence next line
 src = r.GetMediaSourceParent(src) or src -- in case the item is a section or a reversed source; if item is a section the next function will return actual item length rather than the source's, hence unsuitable for unit calculation (for which full source length is required) neither suitable for file name retrieval and parent source must be retrieved
 -- convert source length to sample region units used in rs5k (0 - 1)
 local len_src, is_lengthInQN = r.GetMediaSourceLength(src)
@@ -17478,13 +17581,14 @@ r.TrackFX_SetParam(track, rs5k_idx, 15, 0.5+(pitch_shift+pitch_env_val)*1/160) -
 end
 
 
+
 function Is_Item_Under_Mouse()
 -- same as r.GetItemFromPoint(x,y,allow_locked)
 
 -- REAPER devs don't recommend using CountSelectedMediaItems()
 -- and GetSelectedMediaItem in favor of CountMediaItems()
 -- and IsMediaItemSelected() instead
--- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+-- https://forum.cockos.com/showthread.php?p=2807092
 local GetCnt = r.CountSelectedMediaItems
 local sel_t = {}
 	for i = 0, GetCnt(0)-1 do -- store selected items
@@ -17904,7 +18008,11 @@ r.SetEditCurPos(item_st + item_len/2, false, false) -- moveview, boolean false /
 ACT(45000+take_idx, 0) -- set target empty take active
 
 -- store selected items to be able to select the target item exclusively
--- and then restore original item selection
+-- and then restore original item selection;
+-- REAPER devs don't recommend using CountSelectedMediaItems()
+-- and GetSelectedMediaItem in favor of CountMediaItems()
+-- and IsMediaItemSelected() instead
+-- https://forum.cockos.com/showthread.php?p=2807092
 local sel_itms = {}
 	for i=0, r.CountMediaItems(0)-1 do
 	local item = r.GetMediaItem(0,i)
@@ -18488,7 +18596,11 @@ function Toggle_Item_Takes_Offline(item, want_all)
 -- if want_all is true, all item takes are toggled
 -- otherwise only inactive
 
--- store selected items
+-- store selected items;
+-- REAPER devs don't recommend using CountSelectedMediaItems()
+-- and GetSelectedMediaItem in favor of CountMediaItems()
+-- and IsMediaItemSelected() instead
+-- https://forum.cockos.com/showthread.php?p=2807092
 local sel_itms = {}
 	for i=0, r.CountMediaItems(0)-1 do
 	local item = r.GetMediaItem(0,i)
@@ -19957,7 +20069,7 @@ local t = {}
 	-- REAPER devs don't recommend using CountSelectedMediaItems()
 	-- and GetSelectedMediaItem in favor of CountMediaItems()
 	-- and IsMediaItemSelected() instead
-	-- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+	-- https://forum.cockos.com/showthread.php?p=2807092
 		for i=0, r.CountMediaItems(0)-1 do
 		local item = r.GetMediaItem(0,i)
 			if GET(item, 'C_LOCK')&1 ~= 1 then -- not locked
@@ -26101,11 +26213,27 @@ f:close()
 end
 
 
-function is_image_file(file_path)
+function is_image_file1(file_path)
 local t = {PNG='',PCX='',JPG='',JPEG='',JFIF='',ICO='',BMP='',GIF=''}
 local ext = file_path:match('.+%.(.+)$')
 return ext and t[ext:upper()]
 end
+
+
+
+function is_image_file2(file_path)
+local ext_list = 'PNG,PCX,JPG,JPEG,JFIF,ICO,BMP,GIF'
+local ext = file_path:match('.+%.(.+)$')
+return ext_list:match(ext)
+end
+
+
+
+function valid_image_extension(f_path, ext_list)
+-- ext_list list is string, comma separated extensions
+return (ext_list or 'PNG,JPG,JPEG'):lower():match(f_path:lower():match('.+%.(%w+)$'))
+end
+
 
 
 local function get_file_mod_time(path)
@@ -26233,14 +26361,6 @@ or {f_path}
 		if File_Exists3(path) then return path end
 	end
 
-end
-
-
-
-
-function valid_image_extension(f_path, ext_list)
--- ext_list list is string, comma separated extensions
-return (ext_list or 'PNG,JPG,JPEG'):lower():match(f_path:lower():match('.+%.(%w+)$'))
 end
 
 
@@ -26983,6 +27103,8 @@ function tempo_2_playrate(cur_rate, cur_tempo, target_tempo)
 return cur_rate*(target_tempo/cur_tempo)
 end
 
+
+-- SEE ALSO Proj_Time_2_Item_Time(), Item_Time_2_Proj_Time()
 
 
 --========== M E A S U R E M E N T S / C A L C U L A T I O N S   E N D ===============
@@ -30965,7 +31087,7 @@ local track = not tr_at_mouse and r.GetTrack(0,r.GetNumTracks()-1) -- use last t
 -- REAPER devs don't recommend using CountSelectedMediaItems()
 -- and GetSelectedMediaItem in favor of CountMediaItems()
 -- and IsMediaItemSelected() instead
--- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+-- https://forum.cockos.com/showthread.php?p=2807092
 local GetCount = r.CountSelectedMediaItems
 local itm_cnt = GetCount(0)
 	for i = 0, itm_cnt-1 do	-- store selected items
@@ -31053,7 +31175,7 @@ local tr_h = track and r.GetMediaTrackInfo_Value(track, 'I_TCPH')
 -- REAPER devs don't recommend using CountSelectedMediaItems()
 -- and GetSelectedMediaItem in favor of CountMediaItems()
 -- and IsMediaItemSelected() instead
--- https://forum.cockos.com/showthread.php?p=2807092#post2807092
+-- https://forum.cockos.com/showthread.php?p=2807092
 local GetCount = r.CountSelectedMediaItems
 local itm_cnt = GetCount(0)
 local sel_t = {}
@@ -32013,6 +32135,9 @@ end
 
 
 function Generate_list_of_notes()
+-- returns multi-dimensional table where
+-- MIDI note number is associated with note name
+-- and with note number within octave
 
 local notes_t = {}
 
@@ -32056,6 +32181,47 @@ local octaves_t = {}
 return notes_t, octaves_t
 
 end
+
+
+
+function generate_note_list()
+-- returns table containing all 127 note names
+-- at their MIDI indices, i.e. 0..127
+
+local notes_t = {}
+
+	for i=65,71 do -- from A to G in ASCII codes
+	notes_t[#notes_t+1] = string.char(i)
+	end
+
+	for i=1,#notes_t do -- move A and B to the end of the table
+	table.insert(notes_t,notes_t[1])
+	table.remove(notes_t,1)
+		if i==2 then break end
+	end
+
+	for i = #notes_t,1,-1 do -- add accidentals
+		if i == 7 or i == 6 or i == 5 or i == 3 or i == 2 then
+		local accidental = notes_t[i-1]..'#'
+		table.insert(notes_t, i, accidental)
+		end
+		if i == 2 then break end
+	end
+	
+local t, oct = {}, -1 -- -1 lowest octave
+	for i=0,127 do
+	local mod = (i+1)%12 -- +1 to conform to 1-based note count in order to accurately caculate the modulo of 12
+	local idx = mod == 0 and 12 or mod --  calculate idx within notes_t, mod is 0 when index is 12, modulo of numbers below 12 is equal to those numbers
+	t[i] = notes_t[idx]..oct
+	oct = mod == 0	and oct+1 or oct -- set for the next cycle, placed at the cycle end because octave changes after mod becomes 0, i.e. note B of the current octave
+	end
+
+return t
+	
+end
+
+
+
 
 
 
@@ -34740,6 +34906,7 @@ I T E M S
 	Take_Is_Forced_Offline
 	is_audio_src
 	Get_Take_Source_File
+	Get_Take_Source_Audio_File
 	Delete_Take_Src_File
 	Replace_Take_Src
 	Get_Take_Src_Props
@@ -35040,13 +35207,14 @@ F I L E S
 	get_cwd2
 	Get_Desktop_Path
 	remove_line_breaks
-	is_image_file
+	is_image_file1
+	is_image_file2
+	valid_image_extension
 	get_file_mod_time
 	process_directory_depth
 	scan_path_for_file
 	collect_files_in_folder
-	Process_File_Path
-	valid_image_extension
+	Process_File_Path	
 	Save_File_Dialogue
 	
 
@@ -35264,6 +35432,7 @@ U T I L I T Y
 	Action_list_sections
 	Get_Layouts
 	Generate_list_of_notes
+	generate_note_list
 	calculate_note_idx_from_note_name
 	note_number2note_idx_within_octave
 	Map_Multisample_Across_Keyboard
